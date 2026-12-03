@@ -88,6 +88,7 @@ export {
   type AiTestCasePromptInputXml,
 
   // Conversation-level test (CLT) authoring + API input types
+  type CltPersona,
   type ConversationPersona,
   type ConversationEvaluationMode,
   type CltTestSpec,
@@ -177,6 +178,7 @@ export {
   CltScorerCatalog,
   cltScorersFor,
   isCltScorerName,
+  cltScorerApiName,
   type CltRunTarget,
 } from './cltScorerCatalog';
 export {

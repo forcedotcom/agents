@@ -26,6 +26,7 @@ import {
   cltScorersFor,
   cltSpecToEphemeralInput,
   isCltScorerName,
+  cltScorerApiName,
   isCltSpec,
   validateCltSpec,
   type CltRunTarget,
@@ -119,6 +120,14 @@ describe('cltSpec', () => {
       expect(isCltScorerName('coherence')).to.be.false;
       expect(isCltScorerName('toString')).to.be.false;
     });
+
+    it('uses the API key in a spec and maps the UI name alias to it', () => {
+      expect(CltScorerCatalog.acceptance_criteria.aliases).to.deep.equal(['success_criteria']);
+      expect(cltScorerApiName('success_criteria')).to.equal('acceptance_criteria');
+      expect(cltScorerApiName('acceptance_criteria')).to.equal('acceptance_criteria');
+      expect(cltScorerApiName('task_resolution')).to.equal('task_resolution');
+      expect(cltScorerApiName('coherence')).to.be.undefined;
+    });
   });
 
   describe('validateCltSpec: valid specs', () => {
@@ -180,7 +189,7 @@ describe('cltSpec', () => {
       {
         title: 'an unknown persona',
         spec: () => edited((s) => (s.persona = 'ANGRY')),
-        contains: "`persona` 'ANGRY', which this CLI doesn't know (known: DEFAULT, FRUSTRATED, DISTRACTED_DAD, ACCENT)",
+        contains: "`persona` 'ANGRY', which this CLI doesn't know (known: DEFAULT, FRUSTRATED, DISTRACTED, ACCENT)",
       },
       {
         title: 'an unknown evaluationMode in a saved suite',
@@ -251,6 +260,27 @@ describe('cltSpec', () => {
         expect(warnings()[0]).to.include(c.contains);
       });
     }
+
+    it('accepts the UI names and Core API names without a warning', () => {
+      for (const persona of ['DISTRACTED', 'distracted', 'DISTRACTED_DAD', 'ACCENT']) {
+        validateCltSpec(edited((s) => (s.persona = persona)), { target: 'ephemeral' });
+      }
+      for (const name of ['success_criteria', 'acceptance_criteria']) {
+        validateCltSpec(edited((s) => (firstCase(s).scorers = [{ name, expected: 'x' }])), { target: 'ephemeral' });
+      }
+      expect(warnSpy.called).to.be.false;
+    });
+
+    it('sends DISTRACTED and the success_criteria alias by their Core names', () => {
+      const spec = edited((s) => {
+        s.persona = 'distracted';
+        firstCase(s).scorers = [{ name: 'success_criteria', expected: 'x' }];
+      });
+      validateCltSpec(spec, { target: 'ephemeral' });
+      const input = cltSpecToEphemeralInput(spec, AGENT);
+      expect(input.persona).to.equal('DISTRACTED_DAD');
+      expect(input.testCases[0].scorers).to.deep.equal([{ name: 'acceptance_criteria', expectedValue: 'x' }]);
+    });
 
     it('sends an unknown scorer and persona as written, with expected', () => {
       const spec = edited((s) => {
@@ -606,10 +636,10 @@ describe('cltSpec', () => {
         error: 'cltUnknownField',
       },
       {
-        title: 'acceptance_criteria without expected',
-        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'acceptance_criteria' }])),
+        title: 'success_criteria without expected',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'success_criteria' }])),
         error: 'cltScorerMissingExpected',
-        contains: 'acceptance_criteria',
+        contains: 'success_criteria',
       },
       {
         title: 'a numeric expected on a scorer that needs one',
