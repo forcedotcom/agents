@@ -36,7 +36,8 @@ export type CltScorerName = KnownCltScorerName | (string & NonNullable<unknown>)
 /**
  * Scorers the CLI knows for conversation-level tests (CLT), keyed by the API key the CLI sends.
  * A spec uses the API key, so a scorer copied from a Connect API payload works as is. `aliases` lists
- * other names a spec can use, such as the UI's `success_criteria` for `acceptance_criteria`.
+ * other names a spec can use: the UI's name in snake case, such as `success_criteria` for
+ * `acceptance_criteria`. Aliases are case-sensitive, like the API keys.
  *
  * Matches the Testing Center wizard rather than everything Core's create-and-run accepts: the server
  * list is `SFEvaluationServiceUtilImpl.getAllSelectableMetrics()` (Aura `getAllAvailableMetrics`), and the
@@ -94,11 +95,13 @@ export const CltScorerCatalog: Readonly<Record<KnownCltScorerName, CltScorerEntr
     uiLabel: 'Success Criteria',
   },
   topic_sequence_match: {
+    aliases: ['subagents_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Subagents Assertion',
   },
   action_sequence_match: {
+    aliases: ['action_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Action Assertion',
@@ -128,7 +131,9 @@ export const cltScorerApiName = (name: string): KnownCltScorerName | undefined =
   if (isCltScorerName(name)) {
     return name;
   }
-  return (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).find((key) => CltScorerCatalog[key].aliases?.includes(name));
+  return (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).find((key) =>
+    CltScorerCatalog[key].aliases?.includes(name)
+  );
 };
 
 /** Scorer names that `target` scores correctly, in catalog order. */

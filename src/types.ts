@@ -643,19 +643,16 @@ export type NgtTestSpec =
 
 // Authoring (YAML) types for CLT specs. A spec is CLT when `testScope` is `CONVERSATION_LEVEL`.
 
-/** Simulated-user persona as Core names it (`ConversationPersonas` in 264). Open for newer Core personas. */
+/**
+ * Simulated-user persona: Core `ConversationPersonas` in 264. Open, like `CltScorerName`, so a persona from a
+ * newer Core release type-checks; `validateCltSpec` warns about values it doesn't know.
+ */
 export type ConversationPersona =
   | 'DEFAULT'
   | 'FRUSTRATED'
   | 'DISTRACTED_DAD'
   | 'ACCENT'
   | (string & NonNullable<unknown>);
-
-/**
- * Persona in a conversation-level test spec. Matches the Testing Center labels; `DISTRACTED` is sent as
- * Core's `DISTRACTED_DAD`. Open, like `CltScorerName`: `validateCltSpec` warns about values it doesn't know.
- */
-export type CltPersona = 'DEFAULT' | 'FRUSTRATED' | 'DISTRACTED' | 'ACCENT' | (string & NonNullable<unknown>);
 
 /** Saved-suite evaluation mode (`TEXT` or `TEXT_VOICE` in 264). Not accepted when running without saving. */
 export type ConversationEvaluationMode = 'TEXT' | 'TEXT_VOICE' | (string & NonNullable<unknown>);
@@ -699,8 +696,8 @@ export type CltTestSpec = {
   subjectVersion?: string;
   /** Draft agent. Exactly one of `subjectName` or `project`. */
   project?: CltProject;
-  /** Case-insensitive; sent upper-case, with `DISTRACTED` as `DISTRACTED_DAD`. */
-  persona?: CltPersona;
+  /** Core's name or its alias (`DISTRACTED` → `DISTRACTED_DAD`). Case-insensitive; sent upper-case. */
+  persona?: ConversationPersona;
   /** One limit for the whole suite. */
   maxTurns?: number;
   evaluationMode?: ConversationEvaluationMode;

@@ -21,12 +21,15 @@ import { parse } from 'yaml';
 import { Lifecycle, SfError } from '@salesforce/core';
 import {
   CLT_MAX_TEST_CASES,
+  CLT_PERSONAS,
   CLT_MAX_TURNS,
   CltScorerCatalog,
   cltScorersFor,
   cltSpecToEphemeralInput,
   isCltScorerName,
   cltScorerApiName,
+  CltPersonaCatalog,
+  cltPersonaApiName,
   isCltSpec,
   validateCltSpec,
   type CltRunTarget,
@@ -124,9 +127,21 @@ describe('cltSpec', () => {
     it('uses the API key in a spec and maps the UI name alias to it', () => {
       expect(CltScorerCatalog.acceptance_criteria.aliases).to.deep.equal(['success_criteria']);
       expect(cltScorerApiName('success_criteria')).to.equal('acceptance_criteria');
+      expect(cltScorerApiName('subagents_assertion')).to.equal('topic_sequence_match');
+      expect(cltScorerApiName('action_assertion')).to.equal('action_sequence_match');
+      expect(cltScorerApiName('Success_Criteria')).to.be.undefined;
       expect(cltScorerApiName('acceptance_criteria')).to.equal('acceptance_criteria');
       expect(cltScorerApiName('task_resolution')).to.equal('task_resolution');
       expect(cltScorerApiName('coherence')).to.be.undefined;
+    });
+
+    it('uses the Core persona name in a spec and maps the UI name alias to it, in any case', () => {
+      expect(CLT_PERSONAS).to.deep.equal(['DEFAULT', 'FRUSTRATED', 'DISTRACTED_DAD', 'ACCENT']);
+      expect(CltPersonaCatalog.DISTRACTED_DAD).to.deep.equal({ aliases: ['DISTRACTED'], uiLabel: 'Distracted' });
+      expect(cltPersonaApiName('DISTRACTED_DAD')).to.equal('DISTRACTED_DAD');
+      expect(cltPersonaApiName(' distracted ')).to.equal('DISTRACTED_DAD');
+      expect(cltPersonaApiName('frustrated')).to.equal('FRUSTRATED');
+      expect(cltPersonaApiName('ANGRY')).to.be.undefined;
     });
   });
 
@@ -189,7 +204,8 @@ describe('cltSpec', () => {
       {
         title: 'an unknown persona',
         spec: () => edited((s) => (s.persona = 'ANGRY')),
-        contains: "`persona` 'ANGRY', which this CLI doesn't know (known: DEFAULT, FRUSTRATED, DISTRACTED, ACCENT)",
+        contains:
+          "`persona` 'ANGRY', which this CLI doesn't know (known: DEFAULT (Default), FRUSTRATED (Frustrated), DISTRACTED_DAD (Distracted), ACCENT (Accent))",
       },
       {
         title: 'an unknown evaluationMode in a saved suite',
@@ -263,23 +279,37 @@ describe('cltSpec', () => {
 
     it('accepts the UI names and Core API names without a warning', () => {
       for (const persona of ['DISTRACTED', 'distracted', 'DISTRACTED_DAD', 'ACCENT']) {
-        validateCltSpec(edited((s) => (s.persona = persona)), { target: 'ephemeral' });
+        validateCltSpec(
+          edited((s) => (s.persona = persona)),
+          { target: 'ephemeral' }
+        );
       }
-      for (const name of ['success_criteria', 'acceptance_criteria']) {
-        validateCltSpec(edited((s) => (firstCase(s).scorers = [{ name, expected: 'x' }])), { target: 'ephemeral' });
+      for (const name of ['success_criteria', 'acceptance_criteria', 'subagents_assertion', 'action_assertion']) {
+        validateCltSpec(
+          edited((s) => (firstCase(s).scorers = [{ name, expected: 'x' }])),
+          { target: 'ephemeral' }
+        );
       }
       expect(warnSpy.called).to.be.false;
     });
 
-    it('sends DISTRACTED and the success_criteria alias by their Core names', () => {
+    it('sends the DISTRACTED alias and the UI scorer aliases by their Core names', () => {
       const spec = edited((s) => {
         s.persona = 'distracted';
-        firstCase(s).scorers = [{ name: 'success_criteria', expected: 'x' }];
+        firstCase(s).scorers = [
+          { name: 'success_criteria', expected: 'x' },
+          { name: 'subagents_assertion', expected: 'y' },
+          { name: 'action_assertion', expected: 'z' },
+        ];
       });
       validateCltSpec(spec, { target: 'ephemeral' });
       const input = cltSpecToEphemeralInput(spec, AGENT);
       expect(input.persona).to.equal('DISTRACTED_DAD');
-      expect(input.testCases[0].scorers).to.deep.equal([{ name: 'acceptance_criteria', expectedValue: 'x' }]);
+      expect(input.testCases[0].scorers).to.deep.equal([
+        { name: 'acceptance_criteria', expectedValue: 'x' },
+        { name: 'topic_sequence_match', expectedValue: 'y' },
+        { name: 'action_sequence_match', expectedValue: 'z' },
+      ]);
     });
 
     it('sends an unknown scorer and persona as written, with expected', () => {
@@ -634,6 +664,12 @@ describe('cltSpec', () => {
         title: 'unknown scorer field',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'task_resolution', expectedValue: 'x' }])),
         error: 'cltUnknownField',
+      },
+      {
+        title: 'acceptance_criteria without expected',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'acceptance_criteria' }])),
+        error: 'cltScorerMissingExpected',
+        contains: 'acceptance_criteria',
       },
       {
         title: 'success_criteria without expected',
