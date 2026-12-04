@@ -177,8 +177,10 @@ export {
   CltScorerCatalog,
   cltScorersFor,
   isCltScorerName,
+  cltScorerApiName,
   type CltRunTarget,
 } from './cltScorerCatalog';
+export { type KnownCltPersona, type CltPersonaEntry, CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
 export {
   CLT_PERSONAS,
   CLT_MAX_TURNS,

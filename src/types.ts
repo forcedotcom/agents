@@ -696,7 +696,7 @@ export type CltTestSpec = {
   subjectVersion?: string;
   /** Draft agent. Exactly one of `subjectName` or `project`. */
   project?: CltProject;
-  /** Case-insensitive; sent upper-case. */
+  /** Core's name or its alias (`DISTRACTED` → `DISTRACTED_DAD`). Case-insensitive; sent upper-case. */
   persona?: ConversationPersona;
   /** One limit for the whole suite. */
   maxTurns?: number;

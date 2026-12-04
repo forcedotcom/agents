@@ -29,8 +29,9 @@ import {
   CltScorerCatalog,
   cltScorersFor,
   type KnownCltScorerName,
-  isCltScorerName,
+  cltScorerApiName,
 } from './cltScorerCatalog';
+import { CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSpec');
@@ -41,15 +42,21 @@ const TARGET_PHRASES: Readonly<Record<CltRunTarget, string>> = {
   saved: 'in a saved suite',
 };
 
-/** Label each scorer key with its Testing Center name, for error messages. */
+/** Label each scorer's API key with its Testing Center name, for error messages. */
 const withUiLabels = (names: KnownCltScorerName[]): string =>
   names.map((name) => `${name} (${CltScorerCatalog[name].uiLabel})`).join(', ');
 
 /**
- * Personas Core accepts in 264 (`ConversationPersonas`). Matched case-insensitively, sent upper-case.
- * Other values get a warning and are sent as written (upper-cased), so Core decides.
+ * Personas Core accepts in 264 (`ConversationPersonas`), from `CltPersonaCatalog`. A spec can also use a
+ * persona's alias (the UI's `DISTRACTED`), in any case. Other values get a warning and are sent as
+ * written (upper-cased), so Core decides.
  */
-export const CLT_PERSONAS: readonly ConversationPersona[] = ['DEFAULT', 'FRUSTRATED', 'DISTRACTED_DAD', 'ACCENT'];
+export const CLT_PERSONAS: readonly ConversationPersona[] = Object.keys(CltPersonaCatalog);
+
+/** Label each persona's API name with its Testing Center name, for warnings. */
+const PERSONA_LABELS = Object.entries(CltPersonaCatalog)
+  .map(([name, entry]) => `${name} (${entry.uiLabel})`)
+  .join(', ');
 
 /**
  * Most turns (simulated-user message + agent reply) in one conversation.
@@ -168,7 +175,7 @@ export const cltSpecToEphemeralInput = (
 ): EphemeralConversationTestInput => ({
   ...agentTarget(spec, agent),
   testCases: spec.testCases.map((testCase, idx) => toTestCaseInput(testCase, idx)),
-  ...(spec.persona ? { persona: normalizePersona(spec.persona) } : {}),
+  ...(spec.persona ? { persona: cltPersonaApiName(spec.persona) ?? normalizePersona(spec.persona) } : {}),
   ...(spec.maxTurns !== undefined ? { maxTurns: spec.maxTurns } : {}),
   ...simulationFields(spec),
 });
@@ -201,8 +208,8 @@ const validateAgentIdentity = (raw: Record<string, unknown>): void => {
 
 const validateSuiteSettings = (raw: Record<string, unknown>, target: CltRunTarget): void => {
   rejectNonString(raw, 'persona');
-  if (raw.persona !== undefined && !CLT_PERSONAS.includes(normalizePersona(raw.persona))) {
-    cltWarning('cltUnknownPersona', [display(raw.persona), CLT_PERSONAS.join(', ')]);
+  if (typeof raw.persona === 'string' && cltPersonaApiName(raw.persona) === undefined) {
+    cltWarning('cltUnknownPersona', [display(raw.persona), PERSONA_LABELS]);
   }
 
   rejectNonString(raw, 'evaluationMode');
@@ -224,11 +231,10 @@ const validateSuiteSettings = (raw: Record<string, unknown>, target: CltRunTarge
     }
     const max = CLT_MAX_TURNS[target];
     if (turns > max) {
-      cltWarning(target === 'ephemeral' && turns <= CLT_MAX_TURNS.saved ? 'cltMaxTurnsSavedOnly' : 'cltMaxTurnsOverLimit', [
-        turns,
-        max,
-        TARGET_PHRASES[target],
-      ]);
+      cltWarning(
+        target === 'ephemeral' && turns <= CLT_MAX_TURNS.saved ? 'cltMaxTurnsSavedOnly' : 'cltMaxTurnsOverLimit',
+        [turns, max, TARGET_PHRASES[target]]
+      );
     }
   }
 
@@ -364,7 +370,8 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
     if (scorer.expected !== undefined && typeof scorer.expected !== 'string') {
       throw cltError('cltScorerExpectedNotString', [display(name), caseNumber, display(scorer.expected)]);
     }
-    if (!isCltScorerName(name)) {
+    const apiName = cltScorerApiName(name);
+    if (apiName === undefined) {
       cltWarning('cltUnknownScorer', [
         display(name),
         caseNumber,
@@ -374,7 +381,7 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
       return;
     }
     // Check availability before `expected`, so an unusable scorer isn't first told to add a value.
-    const entry = CltScorerCatalog[name];
+    const entry = CltScorerCatalog[apiName];
     if (entry.targets.length === 0) {
       throw cltError('cltScorerNotAvailable', [name, caseNumber, entry.uiLabel]);
     }
@@ -455,14 +462,18 @@ const toTestCaseInput = (testCase: CltTestCase, idx: number): ConversationTestCa
     : {}),
   ...(testCase.scorers?.length
     ? {
-        // Known scorers that take no expected value omit it, as the NGT converter does. An unknown
-        // scorer gets `expected` as written, so Core decides.
-        scorers: testCase.scorers.map((scorer) => ({
-          name: scorer.name,
-          ...(scorer.expected !== undefined && (!isCltScorerName(scorer.name) || CltScorerCatalog[scorer.name].needsExpected)
-            ? { expectedValue: scorer.expected }
-            : {}),
-        })),
+        // Known scorers are sent by API key (alias `success_criteria` → `acceptance_criteria`) and omit
+        // `expected` when they take none, as the NGT converter does. An unknown scorer is sent as
+        // written, with `expected`, so Core decides.
+        scorers: testCase.scorers.map((scorer) => {
+          const apiName = cltScorerApiName(scorer.name);
+          return {
+            name: apiName ?? scorer.name,
+            ...(scorer.expected !== undefined && (apiName === undefined || CltScorerCatalog[apiName].needsExpected)
+              ? { expectedValue: scorer.expected }
+              : {}),
+          };
+        }),
       }
     : {}),
 });
@@ -493,8 +504,7 @@ const simulationFields = (
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-const normalizePersona = (persona: unknown): ConversationPersona =>
-  String(persona).trim().toUpperCase();
+const normalizePersona = (persona: unknown): ConversationPersona => String(persona).trim().toUpperCase();
 
 /** Strips surrounding whitespace and a leading `$Context.`. Returns undefined for a blank name. */
 const bareContextVariableName = (name: unknown): string | undefined => {

@@ -35,6 +35,9 @@ export type CltScorerName = KnownCltScorerName | (string & NonNullable<unknown>)
 
 /**
  * Scorers the CLI knows for conversation-level tests (CLT), keyed by the API key the CLI sends.
+ * A spec uses the API key, so a scorer copied from a Connect API payload works as is. `aliases` lists
+ * other names a spec can use: the UI's name in snake case, such as `success_criteria` for
+ * `acceptance_criteria`. Aliases are case-sensitive, like the API keys.
  *
  * Matches the Testing Center wizard rather than everything Core's create-and-run accepts: the server
  * list is `SFEvaluationServiceUtilImpl.getAllSelectableMetrics()` (Aura `getAllAvailableMetrics`), and the
@@ -69,6 +72,8 @@ export type KnownCltScorerName =
 
 /** Catalog row describing a single CLT scorer. */
 export type CltScorerEntry = {
+  /** Other names a spec can use for this scorer, such as the UI's name. Accepted without a warning. */
+  aliases?: readonly string[];
   needsExpected: boolean;
   /** Endpoints that score it correctly. Empty: not available from the CLI yet. */
   targets: readonly CltRunTarget[];
@@ -78,19 +83,61 @@ export type CltScorerEntry = {
 
 /* eslint-disable camelcase */
 export const CltScorerCatalog: Readonly<Record<KnownCltScorerName, CltScorerEntry>> = {
-  task_resolution: { needsExpected: false, targets: ['ephemeral', 'saved'], uiLabel: 'Task Resolution' },
-  acceptance_criteria: { needsExpected: true, targets: ['ephemeral', 'saved'], uiLabel: 'Success Criteria' },
-  topic_sequence_match: { needsExpected: true, targets: ['ephemeral', 'saved'], uiLabel: 'Subagents Assertion' },
-  action_sequence_match: { needsExpected: true, targets: ['ephemeral', 'saved'], uiLabel: 'Action Assertion' },
-  agent_handoff_match: { needsExpected: true, targets: [], uiLabel: 'Agent Handoff' },
-  displayed_actions_assertion: { needsExpected: true, targets: ['saved'], uiLabel: 'Displayed Actions' },
+  task_resolution: {
+    needsExpected: false,
+    targets: ['ephemeral', 'saved'],
+    uiLabel: 'Task Resolution',
+  },
+  acceptance_criteria: {
+    aliases: ['success_criteria'],
+    needsExpected: true,
+    targets: ['ephemeral', 'saved'],
+    uiLabel: 'Success Criteria',
+  },
+  topic_sequence_match: {
+    aliases: ['subagents_assertion'],
+    needsExpected: true,
+    targets: ['ephemeral', 'saved'],
+    uiLabel: 'Subagents Assertion',
+  },
+  action_sequence_match: {
+    aliases: ['action_assertion'],
+    needsExpected: true,
+    targets: ['ephemeral', 'saved'],
+    uiLabel: 'Action Assertion',
+  },
+  agent_handoff_match: {
+    needsExpected: true,
+    targets: [],
+    uiLabel: 'Agent Handoff',
+  },
+  displayed_actions_assertion: {
+    needsExpected: true,
+    targets: ['saved'],
+    uiLabel: 'Displayed Actions',
+  },
 } as const;
 /* eslint-enable camelcase */
 
-/** True when the CLI knows `s` (it's in `CltScorerCatalog`). */
+/** True when `s` is a key of `CltScorerCatalog` (an API key, not an alias such as `success_criteria`). */
 export const isCltScorerName = (s: string): s is KnownCltScorerName =>
   Object.prototype.hasOwnProperty.call(CltScorerCatalog, s);
 
+/**
+ * The API key for a scorer name written in a spec: the API key (`acceptance_criteria`) or one of its
+ * aliases (`success_criteria`, the UI's name). Returns undefined for a name the CLI doesn't know.
+ */
+export const cltScorerApiName = (name: string): KnownCltScorerName | undefined => {
+  if (isCltScorerName(name)) {
+    return name;
+  }
+  return (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).find((key) =>
+    CltScorerCatalog[key].aliases?.includes(name)
+  );
+};
+
 /** Scorer names that `target` scores correctly, in catalog order. */
 export const cltScorersFor = (target: CltRunTarget): KnownCltScorerName[] =>
-  (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).filter((name) => CltScorerCatalog[name].targets.includes(target));
+  (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).filter((name) =>
+    CltScorerCatalog[name].targets.includes(target)
+  );
