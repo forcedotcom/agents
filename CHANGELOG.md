@@ -1,3 +1,12 @@
+# [2.7.0](https://github.com/forcedotcom/agents/compare/2.6.0...2.7.0) (2026-12-04)
+
+
+### Features
+
+* use Testing Center persona names in CLT specs @W-24861403@ ([#413](https://github.com/forcedotcom/agents/issues/413)) ([1074f4e](https://github.com/forcedotcom/agents/commit/1074f4e15d6c01b75830730a70617981e6db9d01)), closes [#520](https://github.com/forcedotcom/agents/issues/520) [#520](https://github.com/forcedotcom/agents/issues/520)
+
+
+
 # [2.6.0](https://github.com/forcedotcom/agents/compare/2.5.4...2.6.0) (2026-11-25)
 
 
