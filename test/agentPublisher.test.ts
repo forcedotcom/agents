@@ -175,10 +175,14 @@ describe('AgentPublisher', () => {
       const bundleDir = join('force-app', 'main', 'default', 'aiAuthoringBundles', 'test_agent');
       const agentPath = join(bundleDir, 'test_agent.agent');
 
+      let deployStub: sinon.SinonStub;
+
       async function publishWithScript(script: string | undefined): Promise<sinon.SinonStub> {
         if (script !== undefined) await writeFile(agentPath, script);
         const warningStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitWarning').resolves();
-        await stubPublishDependencies(false).stubbed.publishAgentJson();
+        const deps = stubPublishDependencies(false);
+        deployStub = deps.deployStub;
+        await deps.stubbed.publishAgentJson();
         return warningStub;
       }
 
@@ -186,6 +190,7 @@ describe('AgentPublisher', () => {
         const warningStub = await publishWithScript('system:\n    instructions: "hi"\n');
         expect(warningStub.calledOnce).to.be.true;
         expect(warningStub.firstCall.args[0]).to.include('test_agent.agent').and.include('model_config');
+        expect(deployStub.calledOnce).to.be.true;
       });
 
       it('does not warn when the script has a root model_config', async () => {
