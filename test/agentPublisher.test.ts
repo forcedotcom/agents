@@ -138,30 +138,33 @@ describe('AgentPublisher', () => {
       await createTestBundleStructure();
     });
 
-    it('should publish new agent when there is no bot in the org for the given developer name', async () => {
+    // Stubs shared by the publish tests: no existing bot, mocked JWT/refresh, mocked retrieve and deploy.
+    function stubPublishDependencies(skipRetrieve: boolean): {
+      stubbed: ScriptAgentPublisher;
+      retrieveStub: sinon.SinonStub;
+      deployStub: sinon.SinonStub;
+    } {
       process.env.SF_MOCK_DIR = join('test', 'mocks', 'publishNewAgent-Success');
-      // Mock connection.singleRecordQuery to return undefined (no existing bot)
       $$.SANDBOX.stub(connection, 'singleRecordQuery')
         .withArgs("SELECT Id FROM BotDefinition WHERE DeveloperName='test_agent'")
         .throws(new SfError('No record found', 'SingleRecordQuery_NoRecords'))
         .withArgs("SELECT DeveloperName, VersionNumber FROM BotVersion WHERE Id='0Bv000000000002'")
         .resolves({ DeveloperName: 'v1', VersionNumber: 1 });
-
-      publisher = new ScriptAgentPublisher(connection, sfProject, agentJson, false);
-
-      // Mock useNamedUserJwt to return the connection without making HTTP calls
       $$.SANDBOX.stub(utils, 'useNamedUserJwt').resolves(connection);
-
-      // Mock connection.refreshAuth to avoid making HTTP calls during auth refresh
       $$.SANDBOX.stub(connection, 'refreshAuth').resolves();
-
-      // Mock the private methods
+      const stubbed = new ScriptAgentPublisher(connection, sfProject, agentJson, skipRetrieve);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const retrieveAgentMetadataStub = $$.SANDBOX.stub(publisher as any, 'retrieveAgentMetadata').resolves();
+      const retrieveStub = $$.SANDBOX.stub(stubbed as any, 'retrieveAgentMetadata').resolves();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const deployAuthoringBundleStub = $$.SANDBOX.stub(publisher as any, 'deployAuthoringBundle').resolves();
+      const deployStub = $$.SANDBOX.stub(stubbed as any, 'deployAuthoringBundle').resolves();
+      return { stubbed, retrieveStub, deployStub };
+    }
 
-      const result = await publisher.publishAgentJson();
+    it('should publish new agent when there is no bot in the org for the given developer name', async () => {
+      const { stubbed, retrieveStub: retrieveAgentMetadataStub, deployStub: deployAuthoringBundleStub } =
+        stubPublishDependencies(false);
+
+      const result = await stubbed.publishAgentJson();
 
       expect(result).to.have.property('developerName', 'test_agent');
       expect(retrieveAgentMetadataStub.calledOnce).to.be.true;
@@ -169,25 +172,13 @@ describe('AgentPublisher', () => {
     });
 
     describe('model_config warning', () => {
-      const agentPath = join('force-app', 'main', 'default', 'aiAuthoringBundles', 'test_agent', 'test_agent.agent');
+      const bundleDir = join('force-app', 'main', 'default', 'aiAuthoringBundles', 'test_agent');
+      const agentPath = join(bundleDir, 'test_agent.agent');
 
       async function publishWithScript(script: string | undefined): Promise<sinon.SinonStub> {
         if (script !== undefined) await writeFile(agentPath, script);
-        process.env.SF_MOCK_DIR = join('test', 'mocks', 'publishNewAgent-Success');
-        $$.SANDBOX.stub(connection, 'singleRecordQuery')
-          .withArgs("SELECT Id FROM BotDefinition WHERE DeveloperName='test_agent'")
-          .throws(new SfError('No record found', 'SingleRecordQuery_NoRecords'))
-          .withArgs("SELECT DeveloperName, VersionNumber FROM BotVersion WHERE Id='0Bv000000000002'")
-          .resolves({ DeveloperName: 'v1', VersionNumber: 1 });
-        $$.SANDBOX.stub(utils, 'useNamedUserJwt').resolves(connection);
-        $$.SANDBOX.stub(connection, 'refreshAuth').resolves();
         const warningStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitWarning').resolves();
-        const warnPublisher = new ScriptAgentPublisher(connection, sfProject, agentJson, false);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        $$.SANDBOX.stub(warnPublisher as any, 'retrieveAgentMetadata').resolves();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        $$.SANDBOX.stub(warnPublisher as any, 'deployAuthoringBundle').resolves();
-        await warnPublisher.publishAgentJson();
+        await stubPublishDependencies(false).stubbed.publishAgentJson();
         return warningStub;
       }
 
@@ -201,6 +192,29 @@ describe('AgentPublisher', () => {
         const warningStub = await publishWithScript(
           'config:\n    agent_name: "x"\nmodel_config:\n    model: "model://sfdc_ai__DefaultOpenAIGPT41"\n'
         );
+        expect(warningStub.called).to.be.false;
+      });
+
+      it('warns when model_config only appears indented (the platform reads the root block only)', async () => {
+        const warningStub = await publishWithScript('subagent main:\n    model_config:\n        model: "model://x"\n');
+        expect(warningStub.calledOnce).to.be.true;
+      });
+
+      it('warns when model_config is only commented out', async () => {
+        const warningStub = await publishWithScript('# model_config:\n#     model: "model://x"\nsystem:\n    a: 1\n');
+        expect(warningStub.calledOnce).to.be.true;
+      });
+
+      it('prefers <developerName>.agent over another .agent file in the bundle', async () => {
+        await writeFile(join(bundleDir, 'a_other.agent'), 'model_config:\n    model: "model://x"\n');
+        const warningStub = await publishWithScript('system:\n    a: 1\n');
+        expect(warningStub.calledOnce).to.be.true;
+      });
+
+      it('still publishes without warning when the script cannot be read', async () => {
+        // a directory named like the script makes readFile fail with EISDIR
+        await mkdir(agentPath, { recursive: true });
+        const warningStub = await publishWithScript(undefined);
         expect(warningStub.called).to.be.false;
       });
 

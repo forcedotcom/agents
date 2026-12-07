@@ -186,10 +186,15 @@ export class ScriptAgentPublisher {
    */
   private async warnIfNoModelConfig(): Promise<void> {
     try {
-      const agentFile = (await readdir(this.bundleDir)).find((f) => f.endsWith('.agent'));
+      // Prefer <developerName>.agent; fall back to the only .agent file in the bundle directory.
+      const exact = `${this.developerName}.agent`;
+      const agentFile = existsSync(path.join(this.bundleDir, exact))
+        ? exact
+        : (await readdir(this.bundleDir)).find((f) => f.endsWith('.agent'));
       if (!agentFile) return;
       const script = await readFile(path.join(this.bundleDir, agentFile), 'utf-8');
-      if (/^\s*model_config\s*:/m.test(script)) return;
+      // Only a root-level block counts: the platform ignores an indented model_config, so match column 0.
+      if (/^model_config\s*:/m.test(script)) return;
       await Lifecycle.getInstance().emitWarning(messages.getMessage('noModelConfigWarning', [agentFile]));
     } catch (error) {
       getLogger().debug('Skipped the model_config check', { error: error instanceof Error ? error.message : error });
