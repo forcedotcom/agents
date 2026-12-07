@@ -17,6 +17,7 @@
 import { join, resolve } from 'node:path';
 import { mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { expect } from 'chai';
+import type sinon from 'sinon';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { Connection, Lifecycle, SfError, SfProject } from '@salesforce/core';
 import { ComponentSetBuilder, ComponentSet, MetadataApiRetrieve } from '@salesforce/source-deploy-retrieve';
@@ -165,6 +166,48 @@ describe('AgentPublisher', () => {
       expect(result).to.have.property('developerName', 'test_agent');
       expect(retrieveAgentMetadataStub.calledOnce).to.be.true;
       expect(deployAuthoringBundleStub.calledOnce).to.be.true;
+    });
+
+    describe('model_config warning', () => {
+      const agentPath = join('force-app', 'main', 'default', 'aiAuthoringBundles', 'test_agent', 'test_agent.agent');
+
+      async function publishWithScript(script: string | undefined): Promise<sinon.SinonStub> {
+        if (script !== undefined) await writeFile(agentPath, script);
+        process.env.SF_MOCK_DIR = join('test', 'mocks', 'publishNewAgent-Success');
+        $$.SANDBOX.stub(connection, 'singleRecordQuery')
+          .withArgs("SELECT Id FROM BotDefinition WHERE DeveloperName='test_agent'")
+          .throws(new SfError('No record found', 'SingleRecordQuery_NoRecords'))
+          .withArgs("SELECT DeveloperName, VersionNumber FROM BotVersion WHERE Id='0Bv000000000002'")
+          .resolves({ DeveloperName: 'v1', VersionNumber: 1 });
+        $$.SANDBOX.stub(utils, 'useNamedUserJwt').resolves(connection);
+        $$.SANDBOX.stub(connection, 'refreshAuth').resolves();
+        const warningStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitWarning').resolves();
+        const warnPublisher = new ScriptAgentPublisher(connection, sfProject, agentJson, false);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        $$.SANDBOX.stub(warnPublisher as any, 'retrieveAgentMetadata').resolves();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        $$.SANDBOX.stub(warnPublisher as any, 'deployAuthoringBundle').resolves();
+        await warnPublisher.publishAgentJson();
+        return warningStub;
+      }
+
+      it('warns, and still publishes, when the script has no model_config', async () => {
+        const warningStub = await publishWithScript('system:\n    instructions: "hi"\n');
+        expect(warningStub.calledOnce).to.be.true;
+        expect(warningStub.firstCall.args[0]).to.include('test_agent.agent').and.include('model_config');
+      });
+
+      it('does not warn when the script has a root model_config', async () => {
+        const warningStub = await publishWithScript(
+          'config:\n    agent_name: "x"\nmodel_config:\n    model: "model://sfdc_ai__DefaultOpenAIGPT41"\n'
+        );
+        expect(warningStub.called).to.be.false;
+      });
+
+      it('does not warn or fail when the bundle has no .agent file', async () => {
+        const warningStub = await publishWithScript(undefined);
+        expect(warningStub.called).to.be.false;
+      });
     });
 
     it('should skip metadata retrieve when skipMetadataRetrieve is true', async () => {
