@@ -113,16 +113,17 @@ export class AgentDataLibrary {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10_000);
       try {
-        const response = await fetch(
-          `${String(connection.instanceUrl)}${baseUrl(connection, result.libraryId)}/indexing`,
-          {
+        // A DPoP proof is bound to the exact method and URL, so build the URL once and use it for both.
+        const indexingUrl = `${String(connection.instanceUrl)}${baseUrl(connection, result.libraryId)}/indexing`;
+        // sendWithAuth supplies fresh auth headers per attempt (Bearer, or DPoP + proof for a DPoP-bound
+        // session), records any DPoP-Nonce, and retries a use_dpop_nonce challenge once. The 10s abort
+        // covers the retry too.
+        const response = await connection.sendWithAuth('POST', indexingUrl, (authHeaders) =>
+          fetch(indexingUrl, {
             method: 'POST',
-            headers: {
-              Authorization: `Bearer ${String(connection.accessToken)}`,
-              'Content-Type': 'application/json',
-            },
+            headers: { ...authHeaders, 'Content-Type': 'application/json' },
             signal: controller.signal,
-          }
+          })
         );
         if (!response.ok) {
           // Native fetch resolves (does not reject) on a 4xx/5xx, so an HTTP error status —

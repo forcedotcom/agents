@@ -137,14 +137,24 @@ describe('AgentDataLibrary', () => {
       // stub global fetch for the indexing call
       const fetchStub = $$.SANDBOX.stub(global, 'fetch');
       fetchStub.resolves(new Response(JSON.stringify({ status: 'IN_PROGRESS' }), { status: 201 }));
+      const sendWithAuthSpy = $$.SANDBOX.spy(connection, 'sendWithAuth');
 
       await AgentDataLibrary.create(connection, input);
 
       // create goes through connection.request, indexing goes through fetch
       expect(requests).to.have.lengthOf(1);
       expect(fetchStub.calledOnce).to.be.true;
-      expect(fetchStub.firstCall.args[0]).to.include('/indexing');
-      expect((fetchStub.firstCall.args[1] as { method: string }).method).to.equal('POST');
+      const [fetchUrl, fetchInit] = fetchStub.firstCall.args as [string, { method: string; headers: Record<string, string> }];
+      expect(fetchUrl).to.include('/indexing');
+      expect(fetchInit.method).to.equal('POST');
+
+      // Auth comes from the connection via sendWithAuth, and the URL the proof is bound to is the
+      // URL fetch sends to (a DPoP proof is only valid for its exact method and URL).
+      expect(sendWithAuthSpy.calledOnce).to.be.true;
+      expect(sendWithAuthSpy.firstCall.args[0]).to.equal('POST');
+      expect(sendWithAuthSpy.firstCall.args[1]).to.equal(fetchUrl);
+      expect(fetchInit.headers.Authorization).to.equal(`Bearer ${connection.accessToken!}`);
+      expect(fetchInit.headers['Content-Type']).to.equal('application/json');
     });
 
     const knowledgeInput: CreateLibraryInput = {
