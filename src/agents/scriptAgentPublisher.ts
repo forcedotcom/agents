@@ -186,13 +186,16 @@ export class ScriptAgentPublisher {
    */
   private async warnIfNoModelConfig(): Promise<void> {
     try {
-      // Prefer <developerName>.agent; fall back to the only .agent file in the bundle directory.
+      // Prefer <developerName>.agent; otherwise use the lone .agent file, and skip the check if it's ambiguous.
       const exact = `${this.developerName}.agent`;
-      const agentFile = existsSync(path.join(this.bundleDir, exact))
-        ? exact
-        : (await readdir(this.bundleDir)).find((f) => f.endsWith('.agent'));
+      let agentFile: string | undefined = exact;
+      if (!existsSync(path.join(this.bundleDir, exact))) {
+        const candidates = (await readdir(this.bundleDir)).filter((f) => f.endsWith('.agent'));
+        agentFile = candidates.length === 1 ? candidates[0] : undefined;
+      }
       if (!agentFile) return;
-      const script = await readFile(path.join(this.bundleDir, agentFile), 'utf-8');
+      // Drop a leading UTF-8 BOM so it can't hide a model_config on line 1.
+      const script = (await readFile(path.join(this.bundleDir, agentFile), 'utf-8')).replace(/^\uFEFF/, '');
       // Only a root-level block counts: the platform ignores an indented model_config, so match column 0.
       if (/^model_config\s*:/m.test(script)) return;
       await Lifecycle.getInstance().emitWarning(messages.getMessage('noModelConfigWarning', [agentFile]));

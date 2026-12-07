@@ -218,6 +218,18 @@ describe('AgentPublisher', () => {
         expect(warningStub.called).to.be.false;
       });
 
+      it('does not warn when a BOM precedes a root model_config on line 1', async () => {
+        const warningStub = await publishWithScript('\uFEFFmodel_config:\n    model: "model://x"\n');
+        expect(warningStub.called).to.be.false;
+      });
+
+      it('skips the check when several .agent files exist and none matches the developer name', async () => {
+        await writeFile(join(bundleDir, 'a.agent'), 'system:\n    a: 1\n');
+        await writeFile(join(bundleDir, 'b.agent'), 'system:\n    a: 1\n');
+        const warningStub = await publishWithScript(undefined);
+        expect(warningStub.called).to.be.false;
+      });
+
       it('does not warn or fail when the bundle has no .agent file', async () => {
         const warningStub = await publishWithScript(undefined);
         expect(warningStub.called).to.be.false;
