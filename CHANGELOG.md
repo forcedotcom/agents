@@ -1,3 +1,12 @@
+## [2.7.1](https://github.com/forcedotcom/agents/compare/2.7.0...2.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* bump dependencies to latest and remove unused deps @W-25186085@ ([#418](https://github.com/forcedotcom/agents/issues/418)) ([81c9b95](https://github.com/forcedotcom/agents/commit/81c9b954aeb4eafbcdad08e2413c5fa2051f8b25)), closes [#347](https://github.com/forcedotcom/agents/issues/347) [#414](https://github.com/forcedotcom/agents/issues/414) [#349](https://github.com/forcedotcom/agents/issues/349) [#348](https://github.com/forcedotcom/agents/issues/348) [#416](https://github.com/forcedotcom/agents/issues/416) [#411](https://github.com/forcedotcom/agents/issues/411) [#410](https://github.com/forcedotcom/agents/issues/410) [#409](https://github.com/forcedotcom/agents/issues/409) [#386](https://github.com/forcedotcom/agents/issues/386) [#385](https://github.com/forcedotcom/agents/issues/385) [#379](https://github.com/forcedotcom/agents/issues/379) [#375](https://github.com/forcedotcom/agents/issues/375) [#374](https://github.com/forcedotcom/agents/issues/374) [#330](https://github.com/forcedotcom/agents/issues/330) [#330](https://github.com/forcedotcom/agents/issues/330) [#347](https://github.com/forcedotcom/agents/issues/347) [#348](https://github.com/forcedotcom/agents/issues/348) [#349](https://github.com/forcedotcom/agents/issues/349) [#374](https://github.com/forcedotcom/agents/issues/374) [#375](https://github.com/forcedotcom/agents/issues/375) [#379](https://github.com/forcedotcom/agents/issues/379) [#385](https://github.com/forcedotcom/agents/issues/385) [#386](https://github.com/forcedotcom/agents/issues/386) [#409](https://github.com/forcedotcom/agents/issues/409) [#410](https://github.com/forcedotcom/agents/issues/410) [#411](https://github.com/forcedotcom/agents/issues/411) [#414](https://github.com/forcedotcom/agents/issues/414) [#416](https://github.com/forcedotcom/agents/issues/416)
+
+
+
 # [2.7.0](https://github.com/forcedotcom/agents/compare/2.6.0...2.7.0) (2026-12-04)
 
 
