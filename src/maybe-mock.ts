@@ -19,15 +19,17 @@ import { type Stats, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { Connection, SfError } from '@salesforce/core';
 import { env } from '@salesforce/kit';
-// Type-only import: erased at compile time. Only used for the `nock.Body`
-// constraint on the generic type parameter.
-import type nock from 'nock';
 import { requestWithEndpointFallback } from './utils';
 import { CtxLogger } from './ctxLogger';
 
 type HttpHeaders = {
   [name: string]: string;
 };
+
+// Response body shape for mocked/real requests (same as nock's `Body` type).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Body = string | Record<string, any>;
+
 /**
  * If the `SF_MOCK_DIR` environment variable is set, resolve to an absolute path
  * and ensure the directory exits, then return the path.
@@ -66,7 +68,7 @@ const getMockDir = (): string | undefined => {
   }
 };
 
-async function readJson<T extends nock.Body>(path: string): Promise<T | undefined> {
+async function readJson<T extends Body>(path: string): Promise<T | undefined> {
   return JSON.parse(await readFile(path, 'utf-8')) as T;
 }
 
@@ -74,7 +76,7 @@ async function readPlainText(path: string): Promise<string | undefined> {
   return readFile(path, 'utf-8');
 }
 
-async function readDirectory<T extends nock.Body>(path: string): Promise<T[] | undefined> {
+async function readDirectory<T extends Body>(path: string): Promise<T[] | undefined> {
   const files = await readdir(path);
   const promises = files.map((file) => {
     if (file.endsWith('.json')) {
@@ -86,7 +88,7 @@ async function readDirectory<T extends nock.Body>(path: string): Promise<T[] | u
   return (await Promise.all(promises)).filter((r): r is T => !!r);
 }
 
-async function readResponses<T extends nock.Body>(mockDir: string, url: string, logger: CtxLogger): Promise<T[]> {
+async function readResponses<T extends Body>(mockDir: string, url: string, logger: CtxLogger): Promise<T[]> {
   const mockResponseName = url.replace(/\//g, '_').replace(/:/g, '_').replace(/^_/, '').split('?')[0];
   const mockResponsePath = join(mockDir, mockResponseName);
 
@@ -152,7 +154,7 @@ export class MaybeMock {
    * @param {unknown} body
    * @returns {Promise<T>}
    */
-  public async request<T extends nock.Body>(
+  public async request<T extends Body>(
     method: 'GET' | 'POST' | 'DELETE',
     url: string,
     body: unknown = {},
