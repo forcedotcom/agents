@@ -1,3 +1,12 @@
+## [2.7.2](https://github.com/forcedotcom/agents/compare/2.7.1...2.7.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* warn on publish when the agent script has no model_config @W-24139781@ ([#417](https://github.com/forcedotcom/agents/issues/417)) ([53f3c88](https://github.com/forcedotcom/agents/commit/53f3c88f9ae52925a4db7d79de647d2b19374672))
+
+
+
 ## [2.7.1](https://github.com/forcedotcom/agents/compare/2.7.0...2.7.1) (2026-12-08)
 
 
