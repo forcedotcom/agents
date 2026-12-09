@@ -193,6 +193,85 @@ describe('AgentDataLibrary', () => {
       expect(events.filter((e) => e.eventName === 'agent_adl_indexing_trigger_failed')).to.deep.equal([]);
     });
 
+    // DPoP mechanics (proof creation, DPoP-Nonce, challenge detection) belong to @salesforce/core's
+    // sendWithAuth and are tested there. These stub it to check this module's side of the contract:
+    // every auth header reaches fetch, and the send callback works when sendWithAuth calls it again.
+    describe('with DPoP auth from sendWithAuth', () => {
+      const dpopHeaders = { Authorization: 'DPoP dpop-access-token', DPoP: 'proof-jwt' };
+      const nonceChallenge = (): Response =>
+        new Response('', { status: 401, headers: { 'WWW-Authenticate': 'DPoP error="use_dpop_nonce"' } });
+
+      type FetchInit = { method: string; headers: Record<string, string> };
+      type Send = (headers: Record<string, string>) => Promise<Response>;
+
+      let events: any[];
+      beforeEach(() => {
+        mockRequest({ libraryId: '1JD000002', masterLabel: 'KB', developerName: 'KB', sourceType: 'KNOWLEDGE' });
+        events = [];
+        $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitTelemetry').callsFake((event: any) => {
+          events.push(event);
+          return Promise.resolve();
+        });
+      });
+
+      const indexingFailures = (): any[] => events.filter((e) => e.eventName === 'agent_adl_indexing_trigger_failed');
+
+      it('passes the DPoP and proof headers to fetch', async () => {
+        const fetchStub = $$.SANDBOX.stub(global, 'fetch');
+        fetchStub.resolves(new Response(JSON.stringify({ status: 'IN_PROGRESS' }), { status: 201 }));
+        $$.SANDBOX.stub(connection, 'sendWithAuth').callsFake(((_method: string, _url: string, send: Send) =>
+          send(dpopHeaders)) as any);
+
+        await AgentDataLibrary.create(connection, knowledgeInput);
+
+        expect(fetchStub.calledOnce).to.be.true;
+        expect((fetchStub.firstCall.args[1] as FetchInit).headers).to.deep.equal({
+          ...dpopHeaders,
+          'Content-Type': 'application/json',
+        });
+        expect(indexingFailures()).to.deep.equal([]);
+      });
+
+      it('sends the same request again on a nonce retry and accepts the retried response', async () => {
+        const fetchStub = $$.SANDBOX.stub(global, 'fetch');
+        fetchStub.onFirstCall().resolves(nonceChallenge());
+        fetchStub.onSecondCall().resolves(new Response(JSON.stringify({ status: 'IN_PROGRESS' }), { status: 201 }));
+        const retryHeaders = { Authorization: 'DPoP dpop-access-token', DPoP: 'proof-jwt-with-nonce' };
+        $$.SANDBOX.stub(connection, 'sendWithAuth').callsFake((async (_method: string, _url: string, send: Send) => {
+          const first = await send(dpopHeaders);
+          return first.status === 401 ? send(retryHeaders) : first;
+        }) as any);
+
+        await AgentDataLibrary.create(connection, knowledgeInput);
+
+        expect(fetchStub.calledTwice).to.be.true;
+        const [firstUrl, firstInit] = fetchStub.firstCall.args as [string, FetchInit];
+        const [secondUrl, secondInit] = fetchStub.secondCall.args as [string, FetchInit];
+        expect(secondUrl).to.equal(firstUrl);
+        expect(secondInit.method).to.equal(firstInit.method);
+        expect(secondInit.headers).to.deep.equal({ ...retryHeaders, 'Content-Type': 'application/json' });
+        expect(indexingFailures()).to.deep.equal([]);
+      });
+
+      it('emits failure telemetry with the status when the nonce retry is also refused', async () => {
+        const fetchStub = $$.SANDBOX.stub(global, 'fetch');
+        fetchStub.callsFake(() => Promise.resolve(nonceChallenge()));
+        $$.SANDBOX.stub(connection, 'sendWithAuth').callsFake((async (_method: string, _url: string, send: Send) => {
+          await send(dpopHeaders);
+          return send(dpopHeaders);
+        }) as any);
+
+        // create() still resolves: indexing is best-effort.
+        const result = await AgentDataLibrary.create(connection, knowledgeInput);
+
+        expect(result.libraryId).to.equal('1JD000002');
+        expect(fetchStub.calledTwice).to.be.true;
+        expect(indexingFailures()).to.deep.equal([
+          { eventName: 'agent_adl_indexing_trigger_failed', statusCode: 401, errName: 'IndexingTriggerHttpError' },
+        ]);
+      });
+    });
+
     // OBS-1/GEN-2: native fetch resolves (does not reject) on a 4xx/5xx, so an HTTP-error
     // indexing response would otherwise be swallowed as success. create() must still resolve
     // (indexing is best-effort) but the failure must be surfaced via telemetry with statusCode.
