@@ -166,6 +166,33 @@ describe('AgentDataLibrary', () => {
       },
     };
 
+    // A caller's Connection can come from a @salesforce/core without DPoP support, which has no
+    // sendWithAuth. Indexing must still be triggered (with Bearer), not fail with a swallowed TypeError.
+    it('triggers indexing with a Bearer header when the connection has no sendWithAuth', async () => {
+      mockRequest({ libraryId: '1JD000002', masterLabel: 'KB', developerName: 'KB', sourceType: 'KNOWLEDGE' });
+      const fetchStub = $$.SANDBOX.stub(global, 'fetch');
+      fetchStub.resolves(new Response(JSON.stringify({ status: 'IN_PROGRESS' }), { status: 201 }));
+      const events: any[] = [];
+      $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitTelemetry').callsFake((event: any) => {
+        events.push(event);
+        return Promise.resolve();
+      });
+      // Shadow the prototype method with undefined, as on a Connection from an older core.
+      Object.defineProperty(connection, 'sendWithAuth', { value: undefined, configurable: true });
+
+      await AgentDataLibrary.create(connection, knowledgeInput);
+
+      expect(fetchStub.calledOnce).to.be.true;
+      const [fetchUrl, fetchInit] = fetchStub.firstCall.args as [string, { method: string; headers: Record<string, string> }];
+      expect(fetchUrl).to.equal(`${connection.instanceUrl}/services/data/v${connection.version}/einstein/data-libraries/1JD000002/indexing`);
+      expect(fetchInit.method).to.equal('POST');
+      expect(fetchInit.headers).to.deep.equal({
+        Authorization: `Bearer ${connection.accessToken!}`,
+        'Content-Type': 'application/json',
+      });
+      expect(events.filter((e) => e.eventName === 'agent_adl_indexing_trigger_failed')).to.deep.equal([]);
+    });
+
     // OBS-1/GEN-2: native fetch resolves (does not reject) on a 4xx/5xx, so an HTTP-error
     // indexing response would otherwise be swallowed as success. create() must still resolve
     // (indexing is best-effort) but the failure must be surfaced via telemetry with statusCode.
