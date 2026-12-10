@@ -828,8 +828,8 @@ export type RequestInfo = {
 };
 
 // Internal SFAP gateways. They only accept connections from inside the Salesforce network, so they're
-// tried only for orgs on internal instances (test, dev, stage). Customer orgs use api.salesforce.com.
-const INTERNAL_API_ENDPOINTS = ['test.', 'dev.', 'stage.'];
+// tried only for orgs on internal instances (test, dev, perf, stage). Customer orgs use api.salesforce.com.
+const INTERNAL_API_ENDPOINTS = ['test.', 'dev.', 'perf.', 'stage.'];
 
 const isInternalOrg = (connection: Connection): boolean => {
   try {
@@ -919,7 +919,7 @@ const getGovCloudFalconInstance = (
 
 /**
  * Makes an API request with automatic endpoint fallback.
- * Tries api.salesforce.com first. For orgs on internal instances only, then tries test., dev., and
+ * Tries api.salesforce.com first. For orgs on internal instances only, then tries test., dev., perf., and
  * stage.api.salesforce.com on 404. A fallback host that can't be reached is skipped, so its connection
  * error never hides the 404 from api.salesforce.com.
  *

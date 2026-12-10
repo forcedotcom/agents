@@ -127,7 +127,7 @@ describe('requestWithEndpointFallback', () => {
     );
   });
 
-  it('should retry with stage endpoint after dev endpoint 404', async () => {
+  it('should retry with perf endpoint after dev endpoint 404', async () => {
     const error404 = new Error('Not Found') as Error & { name: string };
     error404.name = 'ERROR_HTTP_404';
 
@@ -153,6 +153,31 @@ describe('requestWithEndpointFallback', () => {
       'https://dev.api.salesforce.com/einstein/ai-agent/v1/test'
     );
     expect((requestStub.getCall(3).args[0] as RequestInfo).url).to.equal(
+      'https://perf.api.salesforce.com/einstein/ai-agent/v1/test'
+    );
+  });
+
+  it('should retry with stage endpoint after perf endpoint 404', async () => {
+    const error404 = new Error('Not Found') as Error & { name: string };
+    error404.name = 'ERROR_HTTP_404';
+
+    const requestStub = $$.SANDBOX.stub(connection, 'request');
+    requestStub.onCall(0).rejects(error404);
+    requestStub.onCall(1).rejects(error404);
+    requestStub.onCall(2).rejects(error404);
+    requestStub.onCall(3).rejects(error404);
+    requestStub.onCall(4).resolves({ success: true });
+
+    const result = await requestWithEndpointFallback(connection, {
+      method: 'POST',
+      url: 'https://api.salesforce.com/einstein/ai-agent/v1/test',
+      headers: { 'x-client-name': 'test' },
+      body: '{}',
+    });
+
+    expect(result).to.deep.equal({ success: true });
+    expect(requestStub.callCount).to.equal(5);
+    expect((requestStub.getCall(4).args[0] as RequestInfo).url).to.equal(
       'https://stage.api.salesforce.com/einstein/ai-agent/v1/test'
     );
   });
@@ -177,7 +202,7 @@ describe('requestWithEndpointFallback', () => {
       expect((error as SfError).message).to.include('Unable to access the Salesforce Agent API');
     }
 
-    expect(requestStub.callCount).to.equal(4);
+    expect(requestStub.callCount).to.equal(5);
   });
 
   it('should throw immediately on non-404 errors', async () => {
@@ -295,6 +320,7 @@ describe('requestWithEndpointFallback', () => {
     requestStub.onCall(1).rejects(fetchFailed);
     requestStub.onCall(2).rejects(fetchFailed);
     requestStub.onCall(3).rejects(error404);
+    requestStub.onCall(4).rejects(error404);
 
     try {
       await requestWithEndpointFallback(connection, {
@@ -308,7 +334,7 @@ describe('requestWithEndpointFallback', () => {
       expect(sfError.name).to.equal('AgentApiNotFound');
       expect(sfError.cause).to.equal(error404);
       expect(sfError.message).to.include(
-        'POST /einstein/ai-agent/v1.1/authoring/agents returned 404 (Not Found) from api.salesforce.com, stage.api.salesforce.com.'
+        'POST /einstein/ai-agent/v1.1/authoring/agents returned 404 (Not Found) from api.salesforce.com, perf.api.salesforce.com, stage.api.salesforce.com.'
       );
       expect(sfError.message).to.include("Couldn't connect to test.api.salesforce.com, dev.api.salesforce.com.");
       expect(sfError.data).to.deep.equal({
@@ -316,13 +342,14 @@ describe('requestWithEndpointFallback', () => {
           'api.salesforce.com',
           'test.api.salesforce.com',
           'dev.api.salesforce.com',
+          'perf.api.salesforce.com',
           'stage.api.salesforce.com',
         ],
         unreachableEndpoints: ['test.api.salesforce.com', 'dev.api.salesforce.com'],
       });
     }
 
-    expect(requestStub.callCount).to.equal(4);
+    expect(requestStub.callCount).to.equal(5);
   });
 
   it('should throw immediately when api.salesforce.com itself is unreachable', async () => {
@@ -399,6 +426,7 @@ describe('requestWithEndpointFallback', () => {
     requestStub.onCall(1).rejects(refused);
     requestStub.onCall(2).rejects(refused);
     requestStub.onCall(3).rejects(refused);
+    requestStub.onCall(4).rejects(refused);
 
     try {
       await requestWithEndpointFallback(connection, {
@@ -410,7 +438,7 @@ describe('requestWithEndpointFallback', () => {
     } catch (error) {
       const sfError = error as SfError;
       expect(sfError.message).to.equal(
-        "Unable to access the Salesforce Agent APIs: POST /einstein/ai-agent/v1/test returned 404 (Not Found) from api.salesforce.com. Couldn't connect to test.api.salesforce.com, dev.api.salesforce.com, stage.api.salesforce.com."
+        "Unable to access the Salesforce Agent APIs: POST /einstein/ai-agent/v1/test returned 404 (Not Found) from api.salesforce.com. Couldn't connect to test.api.salesforce.com, dev.api.salesforce.com, perf.api.salesforce.com, stage.api.salesforce.com."
       );
       expect(sfError.actions?.join('\n')).to.include('GatewayHawkingInfo');
     }
@@ -757,6 +785,7 @@ describe('requestWithEndpointFallback', () => {
         `https://api.salesforce.com${path}`,
         `https://test.api.salesforce.com${path}`,
         `https://dev.api.salesforce.com${path}`,
+        `https://perf.api.salesforce.com${path}`,
         `https://stage.api.salesforce.com${path}`,
       ]);
       expect((requestStub.firstCall.args[0] as RequestInfo).headers).to.deep.equal({ 'x-client-name': 'test' });
