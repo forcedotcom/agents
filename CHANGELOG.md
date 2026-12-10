@@ -1,3 +1,12 @@
+## [2.7.3](https://github.com/forcedotcom/agents/compare/2.7.2...2.7.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* try perf.api.salesforce.com for internal orgs @W-25248785@ ([#422](https://github.com/forcedotcom/agents/issues/422)) ([8a6a74b](https://github.com/forcedotcom/agents/commit/8a6a74bb5de9a3ed1c381ba9e18b1906f2c99cb8))
+
+
+
 ## [2.7.2](https://github.com/forcedotcom/agents/compare/2.7.1...2.7.2) (2026-12-09)
 
 
