@@ -1,7 +1,7 @@
 # The agents team owns everything in this repo by default.
 # Comment line immediately above ownership line is reserved for related other information. Please be careful while editing.
 #ECCN:Open Source
-#GUSINFO:Authoring Agent,Authoring Agent
+#GUSINFO:Agentforce DX,AgentForce DX
 * @forcedotcom/agents
 
 # Technical writers will be added as additional reviewers on markdown changes.
