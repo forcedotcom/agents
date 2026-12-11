@@ -26,6 +26,7 @@ import { AgentSource, COMPILATION_API_EXIT_CODES } from '../src/types';
 import { ScriptAgent } from '../src';
 import { ScriptAgentPublisher } from '../src/agents/scriptAgentPublisher';
 import { ConnectionManager, setManagerForTesting } from '../src/connectionManager';
+import { compileAgentScriptResponseFailure, compileAgentScriptResponseSuccess } from './testData';
 
 function createMockConnectionManager(conn: Connection): ConnectionManager {
   return {
@@ -194,6 +195,71 @@ describe('Agents', () => {
       }
     });
 
+    it('does not publish a cached artifact when the latest compilation fails', async () => {
+      const successfulCompilation = compileAgentScriptResponseSuccess;
+
+      if (successfulCompilation.status !== 'success') {
+        throw new Error('Expected the successful compilation fixture');
+      }
+
+      const staleAgentJson = {
+        ...successfulCompilation.compiledArtifact,
+        globalConfiguration: {
+          ...successfulCompilation.compiledArtifact.globalConfiguration,
+          developerName: 'myAgent',
+          label: 'Previously compiled agent',
+        },
+      };
+
+      const compileRequestStub = requestStub.withArgs(sinon.match.has('url', sinon.match(/authoring\/scripts/)));
+
+      // First compilation succeeds and populates ScriptAgent.agentJson.
+      compileRequestStub.onFirstCall().resolves({
+        ...compileAgentScriptResponseSuccess,
+        compiledArtifact: staleAgentJson,
+      });
+
+      // publish() performs another compilation, which now fails.
+      compileRequestStub.onSecondCall().resolves(compileAgentScriptResponseFailure);
+
+      const publishStub = $$.SANDBOX.stub(ScriptAgentPublisher.prototype, 'publishAgentJson').resolves({
+        id: 'unexpected-id',
+        entityId: 'unexpected-entity-id',
+      } as never);
+
+      const agent = new ScriptAgent({
+        connection,
+        project: sfProject,
+        aabName: 'myAgent',
+      });
+
+      const firstCompilation = await agent.compile();
+      expect(firstCompilation.status).to.equal('success');
+
+      let caught: unknown;
+      try {
+        await agent.publish();
+      } catch (error) {
+        caught = error;
+      }
+
+      if (caught === undefined) {
+        expect.fail('publish should have thrown');
+      }
+
+      expect(compileRequestStub.callCount).to.equal(2);
+      expect(publishStub.called, 'publisher must not run after compilation failure').to.equal(false);
+      expect(caught).to.be.instanceOf(SfError);
+
+      const error = caught as SfError;
+      expect(error.name).to.equal('CompileAgentScriptError');
+      expect(error.message).to.equal('SyntaxError: Invalid syntax in agent script [Ln 5, Col 10]');
+      expect(error.exitCode).to.equal(1);
+      expect(error.data).to.deep.equal({
+        errors: compileAgentScriptResponseFailure.errors,
+      });
+    });
+
     it('should apply string replacements during publish', async () => {
       // Set up environment variable for replacement
       process.env.AGENT_INSTRUCTIONS = 'You are a helpful assistant.';
@@ -299,6 +365,90 @@ describe('Agents', () => {
       expect(requestBody.assets[0].content).to.not.include('REPLACE_INSTRUCTIONS');
 
       delete process.env.AGENT_INSTRUCTIONS;
+    });
+
+    it('does not publish when string replacements cause compilation failure', async () => {
+      const previousInstructions = process.env.AGENT_INSTRUCTIONS;
+      const invalidInstructions = 'Invalid "instructions"';
+
+      process.env.AGENT_INSTRUCTIONS = invalidInstructions;
+
+      try {
+        const aabDirectory = join('force-app', 'main', 'default', 'aiAuthoringBundles', 'myAgent');
+
+        await fs.writeFile(
+          join(aabDirectory, 'myAgent.agent'),
+          'system:\n  instructions: "REPLACE_INSTRUCTIONS"\n  developer_name: "myAgent"\n  agent_label: "My Agent"'
+        );
+
+        $$.SANDBOX.stub(sfProject, 'getSfProjectJson').returns({
+          get: (key: string) => {
+            if (key === 'replacements') {
+              return [
+                {
+                  glob: '**/aiAuthoringBundles/**/*.agent',
+                  stringToReplace: 'REPLACE_INSTRUCTIONS',
+                  replaceWithEnv: 'AGENT_INSTRUCTIONS',
+                },
+              ];
+            }
+            return undefined;
+          },
+        } as never);
+
+        $$.SANDBOX.stub(sfProject, 'getPath').returns(process.cwd());
+
+        const compileRequestStub = requestStub.withArgs(
+          sinon.match.has('url', sinon.match(/authoring\/scripts/))
+        );
+
+        compileRequestStub.onFirstCall().resolves(compileAgentScriptResponseSuccess);
+        compileRequestStub.onSecondCall().resolves(compileAgentScriptResponseFailure);
+
+        const publishStub = $$.SANDBOX.stub(
+          ScriptAgentPublisher.prototype,
+          'publishAgentJson'
+        );
+
+        const agent = new ScriptAgent({
+          connection,
+          project: sfProject,
+          aabName: 'myAgent',
+        });
+
+        const firstCompilation = await agent.compile();
+        expect(firstCompilation.status).to.equal('success');
+
+        let caught: unknown;
+        try {
+          await agent.publish();
+        } catch (error) {
+          caught = error;
+        }
+
+        expect(caught).to.be.instanceOf(SfError);
+        expect((caught as SfError).name).to.equal('CompileAgentScriptError');
+        expect(compileRequestStub.callCount).to.equal(2);
+        expect(publishStub.called).to.equal(false);
+
+        const requestBodies = compileRequestStub.getCalls().map(
+          (call) => 
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+             JSON.parse(call.args[0].body as string) as {
+              assets: Array<{ content: string }>;
+            }
+          );
+
+        expect(requestBodies[0].assets[0].content).to.include('REPLACE_INSTRUCTIONS');
+        expect(requestBodies[1].assets[0].content).to.include(invalidInstructions);
+        expect(requestBodies[1].assets[0].content).to.not.include('REPLACE_INSTRUCTIONS');
+      } finally {
+        if (previousInstructions === undefined) {
+          delete process.env.AGENT_INSTRUCTIONS;
+        } else {
+          process.env.AGENT_INSTRUCTIONS = previousInstructions;
+        }
+      }
     });
 
     it('should NOT apply string replacements on regular compile', async () => {
