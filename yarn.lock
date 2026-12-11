@@ -893,10 +893,10 @@
     strip-ansi "6.0.1"
     ts-retry-promise "^0.8.1"
 
-"@salesforce/core@^9.0.0", "@salesforce/core@^9.6.0":
-  version "9.6.6"
-  resolved "https://registry.yarnpkg.com/@salesforce/core/-/core-9.6.6.tgz#9e5f81f1289af9ac061b131f8583aceaa30b3072"
-  integrity sha512-sK9cyoiWzAujCZN95EbUmTvNW05cZW6HeOJA+BNUx5J5ilnD8e9AM/LeTiApepcg0PmL7KAzMfHMYGgijsnBYQ==
+"@salesforce/core@^9.6.0", "@salesforce/core@^9.7.0":
+  version "9.7.0"
+  resolved "https://registry.yarnpkg.com/@salesforce/core/-/core-9.7.0.tgz#d8b5fd707733d45d19bc4f4768119906c043479b"
+  integrity sha512-Vk3FzmVnWAX74Nh9F03voGeks/lQlI1SZjlYcgKALeVIo0GO2KYNzLgf3Iz4Y0LK69HiSMDYRxH8Zk+rCvG7jQ==
   dependencies:
     "@jsforce/jsforce-node" "^3.12.0"
     "@salesforce/kit" "^4.0.0"
@@ -1190,9 +1190,9 @@
   integrity sha512-xPyYSz1cMPnJQhl0CLMH68j3gprKZaTjG3s5Vi+fDgx+uhG9NOXwbVt52eFS8ECyXhyKcjDLCBEqBExKuiZb7Q==
 
 "@types/node@*":
-  version "26.6.11"
-  resolved "https://registry.yarnpkg.com/@types/node/-/node-26.6.11.tgz#17799a1ddc1edfc99222a906a0952b3c9be8794a"
-  integrity sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==
+  version "26.6.12"
+  resolved "https://registry.yarnpkg.com/@types/node/-/node-26.6.12.tgz#955dca42dec0bea2a6898e0fdc52f40171ccabac"
+  integrity sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==
   dependencies:
     undici-types "~8.9.0"
 
@@ -1221,9 +1221,9 @@
     "@types/node" "*"
 
 "@types/shelljs@^0.10.0":
-  version "0.10.0"
-  resolved "https://registry.yarnpkg.com/@types/shelljs/-/shelljs-0.10.0.tgz#c5a5cb47f9bac25de535ffe8b77a32c0f7ed8e83"
-  integrity sha512-OEfyhE5Ox+FeoHbhrEDwm0kXxntO6nsyMRCFvNsIBHPZu5rV1w2OjPcLclaC/IZ1TlzZPgbeMfwAZEi5N238yQ==
+  version "0.10.1"
+  resolved "https://registry.yarnpkg.com/@types/shelljs/-/shelljs-0.10.1.tgz#22538cb8f00009930200ccd9c387d55414835b5f"
+  integrity sha512-LcgJgQ+aiMFWajtJPfCPAwyJnDWq4q7sQ4e4TZ31YPctkRiohCq3l7K/yRdE/6x/5S1nc35582qVAnkdEUoU5g==
   dependencies:
     "@types/node" "*"
     fast-glob "^3.3.2"
@@ -2310,9 +2310,9 @@ ecdsa-sig-formatter@1.0.11:
     safe-buffer "^5.0.1"
 
 electron-to-chromium@^1.5.486:
-  version "1.5.503"
-  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.503.tgz#e1fc0c3eb6624a59027afdbb7606ce554b523f38"
-  integrity sha512-6HYhslZLU7eTAmH/tryVGBETKLZHzk/77enRp95NxDAeGPH4mnEAeVJkwo5gK67duALbzUSH6oG4Jdcq9W/GKw==
+  version "1.5.505"
+  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.505.tgz#9c8d9e8a5cfd22584eb5ce74d10ac9afc0d3fa82"
+  integrity sha512-kxiBs+FZMQyYMRjM1JMxwC374KRfarCiFnNSlCkFPEUqFOn2oDc8l3Nq2fEEkCuZ/L67GLJiPlVJkcGQcmnCEQ==
 
 emoji-regex@^8.0.0:
   version "8.0.0"
@@ -2471,9 +2471,9 @@ eslint-config-salesforce-typescript@^6.0.0:
     stable-hash-x "^0.2.0"
 
 eslint-plugin-import-x@^4.17.1:
-  version "4.19.0"
-  resolved "https://registry.yarnpkg.com/eslint-plugin-import-x/-/eslint-plugin-import-x-4.19.0.tgz#78ffdb5a91195bb1a8f3c1766fcff35e5ff5a0f0"
-  integrity sha512-s02TswBLKaJML77vJAUNJuB1BUKbXJUzvdWXN5tiWrSfJ7m43vpPkEh2TsgUP5UR8gTL+Ywuydcw4ndkun5vAQ==
+  version "4.19.1"
+  resolved "https://registry.yarnpkg.com/eslint-plugin-import-x/-/eslint-plugin-import-x-4.19.1.tgz#c4413a0401eabdd17c551d1b870a2972428c70f5"
+  integrity sha512-GQ8Lf0NIQn1y3Yzd1mTRpJ1OZskhlp9kaOIM0h62aWRQo9tDCyGNBral+ozhfgqCfqrlLFRVaJXT9IpZwLnXoA==
   dependencies:
     "@typescript-eslint/types" "^8.56.0"
     cjs-module-lexer "^2.2.1"
@@ -4262,9 +4262,9 @@ node-preload@^0.2.1:
     process-on-spawn "^1.0.0"
 
 node-releases@^2.0.64:
-  version "2.0.67"
-  resolved "https://registry.yarnpkg.com/node-releases/-/node-releases-2.0.67.tgz#4bbbc6e43763cc180da7c4ad76437dc8222f639c"
-  integrity sha512-qgSZT38oj+YV4qyFmdPQEGRFQRP1l8a0wccOECrcrdGl9KldZlCXrEz7uOviThiOWR1KyqiQYeLrf7M9xRi1bg==
+  version "2.0.69"
+  resolved "https://registry.yarnpkg.com/node-releases/-/node-releases-2.0.69.tgz#f20925a596924ad77b783792f53b02314e65b81a"
+  integrity sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==
 
 normalize-package-data@^2.5.0:
   version "2.5.0"

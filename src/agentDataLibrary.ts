@@ -113,17 +113,23 @@ export class AgentDataLibrary {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10_000);
       try {
-        const response = await fetch(
-          `${String(connection.instanceUrl)}${baseUrl(connection, result.libraryId)}/indexing`,
-          {
+        // A DPoP proof is bound to the exact method and URL, so build the URL once and use it for both.
+        const indexingUrl = `${String(connection.instanceUrl)}${baseUrl(connection, result.libraryId)}/indexing`;
+        const sendIndexing = (authHeaders: Record<string, string>): Promise<Response> =>
+          fetch(indexingUrl, {
             method: 'POST',
-            headers: {
-              Authorization: `Bearer ${String(connection.accessToken)}`,
-              'Content-Type': 'application/json',
-            },
+            headers: { ...authHeaders, 'Content-Type': 'application/json' },
             signal: controller.signal,
-          }
-        );
+          });
+        // sendWithAuth supplies fresh auth headers per attempt (Bearer, or DPoP + proof for a DPoP-bound
+        // session), records any DPoP-Nonce, and retries a use_dpop_nonce challenge once. The 10s abort
+        // covers the retry too. A caller's Connection can come from a @salesforce/core without DPoP support,
+        // which has no sendWithAuth; that core can't create a DPoP-bound session, so Bearer is always right
+        // there. Drop the fallback once the minimum supported core has sendWithAuth.
+        const response =
+          typeof (connection as Partial<Pick<Connection, 'sendWithAuth'>>).sendWithAuth === 'function'
+            ? await connection.sendWithAuth('POST', indexingUrl, sendIndexing)
+            : await sendIndexing({ Authorization: `Bearer ${String(connection.accessToken)}` });
         if (!response.ok) {
           // Native fetch resolves (does not reject) on a 4xx/5xx, so an HTTP error status —
           // the most common way indexing fails to start (expired auth, 5xx, quota 429) —

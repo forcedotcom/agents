@@ -20,8 +20,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'chai';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
-import { Connection, SfError, SfProject } from '@salesforce/core';
+import { Connection, Lifecycle, SfError, SfProject } from '@salesforce/core';
 import {
+  DPOP_NOT_SUPPORTED_REASON,
   requestWithEndpointFallback,
   useNamedUserJwt,
   detectTestRunnerFromId,
@@ -804,6 +805,65 @@ describe('useNamedUserJwt', () => {
     connection.instanceUrl = 'https://test.my.salesforce.com';
     // restore the connection sandbox so we can stub methods directly
     $$.SANDBOXES.CONNECTION.restore();
+  });
+
+  describe('DPoP-bound sessions', () => {
+    const validJwtToken =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
+
+    const stubValidSession = (authFields: Record<string, unknown>) => {
+      $$.SANDBOX.stub(connection, 'getAuthInfoFields').returns(authFields);
+      const refreshStub = $$.SANDBOX.stub(connection, 'refreshAuth').resolves();
+      $$.SANDBOX.stub(connection, 'getConnectionOptions').returns({
+        accessToken: 'valid-access-token',
+        instanceUrl: 'https://test.my.salesforce.com',
+      });
+      // eslint-disable-next-line camelcase
+      const requestStub = $$.SANDBOX.stub(connection, 'request').resolves({ access_token: validJwtToken });
+      return { refreshStub, requestStub };
+    };
+
+    it('fails fast with a DPoP-specific ApiAccessError and sends no request', async () => {
+      const { refreshStub, requestStub } = stubValidSession({ tokenType: 'DPoP', refreshToken: 'some-refresh-token' });
+      const telemetryStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitTelemetry').resolves();
+
+      try {
+        await useNamedUserJwt(connection);
+        expect.fail('Expected an error to be thrown');
+      } catch (error) {
+        const sfError = error as SfError;
+        expect(sfError.name).to.equal('ApiAccessError');
+        expect(sfError.message).to.include("agent features don't support DPoP-bound logins yet");
+        expect(sfError.data).to.deep.equal({ reason: DPOP_NOT_SUPPORTED_REASON });
+        expect(sfError.actions).to.have.length(2);
+      }
+      expect(refreshStub.called).to.be.false;
+      expect(requestStub.called).to.be.false;
+      expect(telemetryStub.calledOnce).to.be.true;
+      expect(telemetryStub.firstCall.args[0]).to.deep.equal({
+        eventName: 'agent_named_user_jwt_dpop_unsupported',
+        statusCode: null,
+        errName: 'ApiAccessError',
+      });
+    });
+
+    it('requests the JWT as before for a Bearer session', async () => {
+      const { requestStub } = stubValidSession({ tokenType: 'Bearer' });
+
+      const result = await useNamedUserJwt(connection);
+
+      expect(requestStub.calledOnce).to.be.true;
+      expect(result.accessToken).to.equal(validJwtToken);
+    });
+
+    it('requests the JWT as before when the auth has no token type', async () => {
+      const { requestStub } = stubValidSession({});
+
+      const result = await useNamedUserJwt(connection);
+
+      expect(requestStub.calledOnce).to.be.true;
+      expect(result.accessToken).to.equal(validJwtToken);
+    });
   });
 
   it('should call refreshAuth when connection has a refresh token', async () => {
