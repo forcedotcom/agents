@@ -1,3 +1,12 @@
+# [2.8.0](https://github.com/forcedotcom/agents/compare/2.7.3...2.8.0) (2026-12-16)
+
+
+### Features
+
+* added partial support for DPoP (W-24703115) ([#419](https://github.com/forcedotcom/agents/issues/419)) ([98ef4f2](https://github.com/forcedotcom/agents/commit/98ef4f2df0a98b4a6d2f2a06acba8f7a2668a96f)), closes [forcedotcom/sfdx-core#1359](https://github.com/forcedotcom/sfdx-core/issues/1359) [sfdx-core#1359](https://github.com/sfdx-core/issues/1359) [forcedotcom/sfdx-core#1359](https://github.com/forcedotcom/sfdx-core/issues/1359)
+
+
+
 ## [2.7.3](https://github.com/forcedotcom/agents/compare/2.7.2...2.7.3) (2026-12-10)
 
 
