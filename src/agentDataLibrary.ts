@@ -125,7 +125,8 @@ export class AgentDataLibrary {
         // session), records any DPoP-Nonce, and retries a use_dpop_nonce challenge once. The 10s abort
         // covers the retry too. A caller's Connection can come from a @salesforce/core without DPoP support,
         // which has no sendWithAuth; that core can't create a DPoP-bound session, so Bearer is always right
-        // there. Drop the fallback once the minimum supported core has sendWithAuth.
+        // there. Drop the fallback once plugin-agent and vscode-agents both require a core with sendWithAuth
+        // (>= 9.7.0) as their minimum.
         const response =
           typeof (connection as Partial<Pick<Connection, 'sendWithAuth'>>).sendWithAuth === 'function'
             ? await connection.sendWithAuth('POST', indexingUrl, sendIndexing)
