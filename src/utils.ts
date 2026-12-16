@@ -306,17 +306,29 @@ const getNamedUserToken = (response: unknown, url: string, clientId?: string): s
   return token;
 };
 
+const DPOP_NOT_SUPPORTED_ACTIONS = [
+  'If the app the org was authorized with allows logins without DPoP, authorize the org again without DPoP and retry.',
+  "If the app requires DPoP, agent features can't be used with this org yet.",
+];
+
 /**
- * takes a connection and upgrades it to a NamedJWT connection
+ * Takes a connection and upgrades it to a named-user JWT connection for SFAP calls.
+ *
+ * A DPoP-bound session can't get a named-user JWT: /agentforce/bootstrap/nameduser accepts the access token only as
+ * a `sid` browser-session cookie, and refuses a DPoP-bound token that way. So a DPoP-bound session fails here, after
+ * any refresh (which can change the token type) and before the nameduser request is sent. Remove that check once the
+ * org can issue an SFAP token for a DPoP-bound session.
  *
  * @param {Connection} connection original Connection
  * @returns {Promise<Connection>} upgraded connection
+ * @throws {SfError} `DpopSessionNotSupported` if the connection's auth is DPoP-bound.
+ * @throws {SfError} `ApiAccessError` if refreshing the connection fails, if the connection has no instance URL or
+ * access token, if the nameduser request fails, or if its response has no valid JWT.
  */
 export const useNamedUserJwt = async (connection: Connection): Promise<Connection> => {
   // If the connection has a refresh token, refresh the connection to ensure we have the
   // latest, valid access token.
-  const authFields = connection.getAuthInfoFields();
-  if (authFields.refreshToken) {
+  if (connection.getAuthInfoFields().refreshToken) {
     try {
       await connection.refreshAuth();
     } catch (error) {
@@ -326,6 +338,23 @@ export const useNamedUserJwt = async (connection: Connection): Promise<Connectio
         cause: error,
       });
     }
+  }
+
+  // Read after the refresh: a refresh saves the token type the server returns, which changes if the app's DPoP
+  // setting did. Auth saved before DPoP support has no tokenType; only an explicit DPoP is refused.
+  const authFields = connection.getAuthInfoFields();
+  if (authFields.tokenType === 'DPoP') {
+    const error = SfError.create({
+      name: 'DpopSessionNotSupported',
+      message: `${NAMED_USER_TOKEN_ERROR_PREFIX}: agent features don't support DPoP-bound logins yet. The org can't issue the API token they need for a DPoP-bound session.`,
+      actions: DPOP_NOT_SUPPORTED_ACTIONS,
+    });
+    CtxLogger.child('NamedUserJwt').debug(
+      'Refusing named-user JWT request for a DPoP-bound session; nameduser accepts only cookie sessions',
+      { clientId: authFields.clientId }
+    );
+    await emitTelemetry('agent_named_user_jwt_dpop_unsupported', error);
+    throw error;
   }
 
   const { accessToken, instanceUrl } = connection.getConnectionOptions();
