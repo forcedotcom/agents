@@ -131,7 +131,6 @@ export {
 
 export {
   metric,
-  DPOP_NOT_SUPPORTED_REASON,
   findAuthoringBundle,
   readTranscriptEntries,
   determineTestRunner,

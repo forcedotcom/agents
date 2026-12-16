@@ -22,7 +22,6 @@ import { expect } from 'chai';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { Connection, Lifecycle, SfError, SfProject } from '@salesforce/core';
 import {
-  DPOP_NOT_SUPPORTED_REASON,
   requestWithEndpointFallback,
   useNamedUserJwt,
   detectTestRunnerFromId,
@@ -794,7 +793,7 @@ describe('useNamedUserJwt', () => {
       return { refreshStub, requestStub };
     };
 
-    it('fails fast with a DPoP-specific ApiAccessError and sends no request', async () => {
+    it('fails fast with a DpopSessionNotSupported error and sends no request', async () => {
       const { refreshStub, requestStub } = stubValidSession({ tokenType: 'DPoP', refreshToken: 'some-refresh-token' });
       const telemetryStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitTelemetry').resolves();
 
@@ -803,9 +802,8 @@ describe('useNamedUserJwt', () => {
         expect.fail('Expected an error to be thrown');
       } catch (error) {
         const sfError = error as SfError;
-        expect(sfError.name).to.equal('ApiAccessError');
+        expect(sfError.name).to.equal('DpopSessionNotSupported');
         expect(sfError.message).to.include("agent features don't support DPoP-bound logins yet");
-        expect(sfError.data).to.deep.equal({ reason: DPOP_NOT_SUPPORTED_REASON });
         expect(sfError.actions).to.have.length(2);
       }
       expect(refreshStub.called).to.be.false;
@@ -814,7 +812,7 @@ describe('useNamedUserJwt', () => {
       expect(telemetryStub.firstCall.args[0]).to.deep.equal({
         eventName: 'agent_named_user_jwt_dpop_unsupported',
         statusCode: null,
-        errName: 'ApiAccessError',
+        errName: 'DpopSessionNotSupported',
       });
     });
 
