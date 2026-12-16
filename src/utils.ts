@@ -315,8 +315,9 @@ const DPOP_NOT_SUPPORTED_ACTIONS = [
  * Takes a connection and upgrades it to a named-user JWT connection for SFAP calls.
  *
  * A DPoP-bound session can't get a named-user JWT: /agentforce/bootstrap/nameduser accepts the access token only as
- * a `sid` browser-session cookie, and refuses a DPoP-bound token that way. So a DPoP-bound session fails here, before
- * any request is sent. Remove that check once the org can issue an SFAP token for a DPoP-bound session.
+ * a `sid` browser-session cookie, and refuses a DPoP-bound token that way. So a DPoP-bound session fails here, after
+ * any refresh (which can change the token type) and before the nameduser request is sent. Remove that check once the
+ * org can issue an SFAP token for a DPoP-bound session.
  *
  * @param {Connection} connection original Connection
  * @returns {Promise<Connection>} upgraded connection
@@ -325,8 +326,23 @@ const DPOP_NOT_SUPPORTED_ACTIONS = [
  * access token, if the nameduser request fails, or if its response has no valid JWT.
  */
 export const useNamedUserJwt = async (connection: Connection): Promise<Connection> => {
+  // If the connection has a refresh token, refresh the connection to ensure we have the
+  // latest, valid access token.
+  if (connection.getAuthInfoFields().refreshToken) {
+    try {
+      await connection.refreshAuth();
+    } catch (error) {
+      throw SfError.create({
+        name: 'ApiAccessError',
+        message: 'Error refreshing connection',
+        cause: error,
+      });
+    }
+  }
+
+  // Read after the refresh: a refresh saves the token type the server returns, which changes if the app's DPoP
+  // setting did. Auth saved before DPoP support has no tokenType; only an explicit DPoP is refused.
   const authFields = connection.getAuthInfoFields();
-  // Auth saved before DPoP support has no tokenType; only an explicit DPoP is refused.
   if (authFields.tokenType === 'DPoP') {
     const error = SfError.create({
       name: 'DpopSessionNotSupported',
@@ -339,20 +355,6 @@ export const useNamedUserJwt = async (connection: Connection): Promise<Connectio
     );
     await emitTelemetry('agent_named_user_jwt_dpop_unsupported', error);
     throw error;
-  }
-
-  // If the connection has a refresh token, refresh the connection to ensure we have the
-  // latest, valid access token.
-  if (authFields.refreshToken) {
-    try {
-      await connection.refreshAuth();
-    } catch (error) {
-      throw SfError.create({
-        name: 'ApiAccessError',
-        message: 'Error refreshing connection',
-        cause: error,
-      });
-    }
   }
 
   const { accessToken, instanceUrl } = connection.getConnectionOptions();

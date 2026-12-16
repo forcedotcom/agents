@@ -781,8 +781,9 @@ describe('useNamedUserJwt', () => {
     const validJwtToken =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
 
-    const stubValidSession = (authFields: Record<string, unknown>) => {
-      $$.SANDBOX.stub(connection, 'getAuthInfoFields').returns(authFields);
+    // `afterRefresh` is what the auth fields read after refreshAuth, for a refresh that changes the token type.
+    const stubValidSession = (authFields: Record<string, unknown>, afterRefresh = authFields) => {
+      $$.SANDBOX.stub(connection, 'getAuthInfoFields').returns(afterRefresh).onFirstCall().returns(authFields);
       const refreshStub = $$.SANDBOX.stub(connection, 'refreshAuth').resolves();
       $$.SANDBOX.stub(connection, 'getConnectionOptions').returns({
         accessToken: 'valid-access-token',
@@ -793,7 +794,7 @@ describe('useNamedUserJwt', () => {
       return { refreshStub, requestStub };
     };
 
-    it('fails fast with a DpopSessionNotSupported error and sends no request', async () => {
+    it('fails with a DpopSessionNotSupported error after the refresh and sends no nameduser request', async () => {
       const { refreshStub, requestStub } = stubValidSession({ tokenType: 'DPoP', refreshToken: 'some-refresh-token' });
       const telemetryStub = $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitTelemetry').resolves();
 
@@ -806,7 +807,7 @@ describe('useNamedUserJwt', () => {
         expect(sfError.message).to.include("agent features don't support DPoP-bound logins yet");
         expect(sfError.actions).to.have.length(2);
       }
-      expect(refreshStub.called).to.be.false;
+      expect(refreshStub.calledOnce).to.be.true;
       expect(requestStub.called).to.be.false;
       expect(telemetryStub.calledOnce).to.be.true;
       expect(telemetryStub.firstCall.args[0]).to.deep.equal({
@@ -814,6 +815,35 @@ describe('useNamedUserJwt', () => {
         statusCode: null,
         errName: 'DpopSessionNotSupported',
       });
+    });
+
+    it('refuses a session whose refresh returned a DPoP token', async () => {
+      const { refreshStub, requestStub } = stubValidSession(
+        { tokenType: 'Bearer', refreshToken: 'some-refresh-token' },
+        { tokenType: 'DPoP', refreshToken: 'some-refresh-token' }
+      );
+
+      try {
+        await useNamedUserJwt(connection);
+        expect.fail('Expected an error to be thrown');
+      } catch (error) {
+        expect((error as SfError).name).to.equal('DpopSessionNotSupported');
+      }
+      expect(refreshStub.calledOnce).to.be.true;
+      expect(requestStub.called).to.be.false;
+    });
+
+    it('requests the JWT for a session whose refresh returned a Bearer token', async () => {
+      const { refreshStub, requestStub } = stubValidSession(
+        { tokenType: 'DPoP', refreshToken: 'some-refresh-token' },
+        { tokenType: 'Bearer', refreshToken: 'some-refresh-token' }
+      );
+
+      const result = await useNamedUserJwt(connection);
+
+      expect(refreshStub.calledOnce).to.be.true;
+      expect(requestStub.calledOnce).to.be.true;
+      expect(result.accessToken).to.equal(validJwtToken);
     });
 
     it('requests the JWT as before for a Bearer session', async () => {
