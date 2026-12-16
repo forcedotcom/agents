@@ -16,7 +16,11 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="usenameduserjwt"><span class="tsd-kind-call-signature">useNamedUserJwt</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">connection</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Connection</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Connection</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Schema</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span><a href="#usenameduserjwt" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>takes a connection and upgrades it to a NamedJWT connection</p>
+<div class="tsd-comment tsd-typography"><p>Takes a connection and upgrades it to a named-user JWT connection for SFAP calls.</p>
+<p>A DPoP-bound session can't get a named-user JWT: /agentforce/bootstrap/nameduser accepts the access token only as
+a <code>sid</code> browser-session cookie, and refuses a DPoP-bound token that way. So a DPoP-bound session fails here, after
+any refresh (which can change the token type) and before the nameduser request is sent. Remove that check once the
+org can issue an SFAP token for a DPoP-bound session.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -25,9 +29,17 @@
 <div class="tsd-comment tsd-typography"><p>original Connection</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Connection</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Schema</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span></h4><p>upgraded connection</p>
-<aside class="tsd-sources">
+
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-throws">
+<h4 class="tsd-anchor-link" id="throws">Throws<a href="#throws" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p><code>DpopSessionNotSupported</code> if the connection's auth is DPoP-bound.</p>
+</div>
+<div class="tsd-tag-throws">
+<h4 class="tsd-anchor-link" id="throws-1">Throws<a href="#throws-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p><code>ApiAccessError</code> if refreshing the connection fails, if the connection has no instance URL or
+access token, if the nameduser request fails, or if its response has no valid JWT.</p>
+</div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/ae6dc24cc5737d58b1d57a774326a969f6b8e1d8/src/utils.ts#L315">utils.ts:315</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/98ef4f2df0a98b4a6d2f2a06acba8f7a2668a96f/src/utils.ts#L328">utils.ts:328</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
