@@ -104,6 +104,20 @@ export {
   type ConversationTestResultsResponse,
   type ConversationTestCaseResult,
   type ConversationScorerOutcome,
+  type AiTestScope,
+  type AiTestSuiteSummary,
+  type AiTestSuiteListResponse,
+  type SavedConversationTestCase,
+  type SavedConversationTestSuiteScorer,
+  type ConversationTestCasesResponse,
+  type ConversationTestCaseChangeFields,
+  type ConversationTestCaseChange,
+  type ConversationTestCaseChangeResult,
+  type PatchConversationTestCasesResponse,
+  type DeleteTestSuiteResponse,
+  type RunHistoryQuery,
+  type RunHistoryItem,
+  type RunHistoryResponse,
 
   // Agentforce Studio Testing Types
   type AgentforceStudioTestStartResponse,
@@ -189,6 +203,7 @@ export {
   validateCltSpec,
   cltSpecToEphemeralInput,
 } from './cltSpec';
+export { type CltSuiteChange, type CltSuiteDiff, savedSuiteToCltSpec, diffCltSpecWithSavedSuite } from './cltSuite';
 export {
   AgentTest,
   AgentTestCreateLifecycleStages,

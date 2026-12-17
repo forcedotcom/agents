@@ -9,3 +9,7 @@ The conversation-level test run was rejected: %s
 # noServerMessage
 
 The server didn't return a reason.
+
+# noTestCaseChanges
+
+Specify at least one test case change.

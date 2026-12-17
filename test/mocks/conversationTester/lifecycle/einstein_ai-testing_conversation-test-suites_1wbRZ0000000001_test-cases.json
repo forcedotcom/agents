@@ -1,0 +1,18 @@
+{
+  "testSuiteId": "1wbRZ0000000001",
+  "testCases": [
+    {
+      "testCaseId": "0WRRZ0000000001",
+      "conversationGoal": "Cancel my order &quot;A-100&quot;",
+      "successCriteria": "The agent cancels the order &amp; confirms it",
+      "expectedSubagents": "[&quot;Order_Management&quot;]",
+      "expectedActions": "[&quot;Cancel_Order&quot;]",
+      "contextVariables": [{ "variableName": "Channel", "variableValue": "&lt;web&gt;" }],
+      "connections": { "surface_config": { "surfaceType": "Messaging" } }
+    }
+  ],
+  "scorers": [
+    { "name": "task_resolution", "scorerType": "OOTB" },
+    { "name": "Tone_Check", "scorerType": "Custom", "status": "Draft" }
+  ]
+}

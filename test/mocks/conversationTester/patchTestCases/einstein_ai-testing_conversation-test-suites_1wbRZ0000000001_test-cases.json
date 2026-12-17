@@ -1,0 +1,12 @@
+{
+  "results": [
+    { "changeType": "ADD", "testCaseId": "0WRRZ0000000002", "status": "SUCCESS" },
+    {
+      "changeType": "UPDATE",
+      "testCaseId": "0WRRZ0000000001",
+      "status": "FAILED",
+      "message": "Test suite has no Expected Actions column."
+    },
+    { "changeType": "DELETE", "testCaseId": "0WRRZ0000000003", "status": "SUCCESS" }
+  ]
+}

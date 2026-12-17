@@ -674,6 +674,8 @@ export type CltConnections = {
 };
 
 export type CltTestCase = {
+  /** ID of the test case in a saved suite. Written by retrieve, read by update; not sent when running. */
+  id?: string;
   conversationGoal: string;
   contextVariables?: NgtContextVar[];
   connections?: CltConnections;
@@ -1198,4 +1200,130 @@ export type ConversationScorerOutcome = {
   status?: string;
   score?: number | string;
   reasoning?: string;
+};
+
+// Response and request types for the saved-suite lifecycle endpoints (`ConversationTester`).
+
+/** Test scope of a saved suite. */
+export type AiTestScope = 'TURN_LEVEL' | 'CONVERSATION_LEVEL';
+
+/** A saved suite, as listed by `GET agents/{agentId}/test-suites`. */
+export type AiTestSuiteSummary = {
+  testSuiteId: string;
+  worksheetId: string;
+  name: string;
+  /** ISO-8601. */
+  createdDate: string;
+  testType: AiTestScope;
+};
+
+/** Body returned by `GET agents/{agentId}/test-suites`. */
+export type AiTestSuiteListResponse = {
+  testSuites: AiTestSuiteSummary[];
+};
+
+/** A saved conversation-level test case. Expected-value fields are 264+ and omitted when the suite has no column for them. */
+export type SavedConversationTestCase = {
+  testCaseId: string;
+  conversationGoal: string;
+  successCriteria?: string;
+  /** In the scorer `expectedValue` format, for example `["Order_Management"]`. */
+  expectedSubagents?: string;
+  /** In the scorer `expectedValue` format, for example `["Cancel_Order"]`. */
+  expectedActions?: string;
+  expectedResponseFormat?: string;
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  connections?: { surface_config?: { surfaceType?: string } };
+};
+
+/** A scorer configured on a saved conversation-level suite. */
+export type SavedConversationTestSuiteScorer = {
+  /** The OOTB scorer key, or the custom scorer's API name. */
+  name: string;
+  scorerType: 'OOTB' | 'Custom';
+  /** Custom scorers only. */
+  status?: 'Draft' | 'Published';
+};
+
+/** Body returned by `GET conversation-test-suites/{testSuiteId}/test-cases`. */
+export type ConversationTestCasesResponse = {
+  testSuiteId: string;
+  testCases: SavedConversationTestCase[];
+  /** 264+. In suite column order. */
+  scorers?: SavedConversationTestSuiteScorer[];
+};
+
+/** Fields accepted by ADD and UPDATE. UPDATE writes only the fields you set. */
+export type ConversationTestCaseChangeFields = {
+  conversationGoal?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  successCriteria?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  expectedSubagents?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  expectedActions?: string;
+  expectedResponseFormat?: string;
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  connections?: { surface_config: { surfaceType: string } };
+};
+
+/** One change in a `PATCH conversation-test-suites/{testSuiteId}/test-cases` request. */
+export type ConversationTestCaseChange =
+  | { changeType: 'ADD'; testCase: ConversationTestCaseChangeFields & { conversationGoal: string } }
+  | { changeType: 'UPDATE'; testCaseId: string; testCase: ConversationTestCaseChangeFields }
+  | { changeType: 'DELETE'; testCaseId: string };
+
+export type ConversationTestCaseChangeResult = {
+  changeType: 'ADD' | 'UPDATE' | 'DELETE';
+  /** For ADD, the new test case's ID. */
+  testCaseId?: string;
+  status: 'SUCCESS' | 'FAILED';
+  message?: string;
+};
+
+/**
+ * Body returned by the PATCH. Validation errors reject the whole request (HTTP 400); after that, changes are
+ * applied in order and a failed change is reported here while the rest still run.
+ */
+export type PatchConversationTestCasesResponse = {
+  results: ConversationTestCaseChangeResult[];
+};
+
+/** Body returned by `DELETE test-suites/{testSuiteId}`. */
+export type DeleteTestSuiteResponse = {
+  status: string;
+  statusMessage?: string;
+};
+
+export type RunHistoryQuery = {
+  agentId: string;
+  agentVersionId?: string;
+  testSuiteId?: string;
+  /** 1 to 20. The server clamps higher values to 20 and defaults to 20. */
+  limit?: number;
+};
+
+export type RunHistoryItem = {
+  runId: string;
+  testSuiteId?: string;
+  agentVersionId?: string;
+  versionNumber?: number;
+  worksheetId?: string;
+  testType?: AiTestScope;
+  startTime?: string;
+  endTime?: string;
+  createdByName?: string;
+  status: 'CREATED' | 'IN_PROGRESS' | 'SUCCESS' | 'FAILED' | 'TERMINATED';
+  statusMessage?: string;
+  /** Successful runs only. Also has one `<scorer>PassPercent` key per scorer, for example `acceptanceCriteriaPassPercent`. */
+  summary?: {
+    totalNumberOfTestCases?: number;
+    taskResolutionPassPercent?: number;
+    overallPassPercent?: number;
+  } & Record<string, number | undefined>;
+};
+
+/** Body returned by `GET run-history`. Newest first. */
+export type RunHistoryResponse = {
+  runs: RunHistoryItem[];
 };
