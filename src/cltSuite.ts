@@ -247,7 +247,7 @@ const toSpecTestCase = (testCase: SavedConversationTestCase, scorerNames: KnownC
     const expected = testCase[EXPECTED_VALUE_FIELDS[name as ExpectedValueScorer]];
     return isNonBlank(expected) ? [{ name, expected }] : [];
   });
-  const surfaceType = testCase.connections?.surface_config?.surfaceType;
+  const surfaceType = testCase.connections?.surfaceConfig?.surfaceType;
   return {
     id: testCase.testCaseId,
     conversationGoal: testCase.conversationGoal,
@@ -292,8 +292,7 @@ const toChangeFields = (
       variableValue: cv.value,
     })),
     ...(testCase.connections
-      ? // eslint-disable-next-line camelcase
-        { connections: { surface_config: { surfaceType: testCase.connections.surfaceType } } }
+      ? { connections: { surfaceConfig: { surfaceType: testCase.connections.surfaceType } } }
       : {}),
   };
 };
@@ -371,8 +370,8 @@ const changedFields = (
     testCase.contextVariables = variables;
   }
 
-  const surfaceType = desired.connections?.surface_config.surfaceType;
-  if (surfaceType !== undefined && surfaceType !== (current.connections?.surface_config?.surfaceType ?? '')) {
+  const surfaceType = desired.connections?.surfaceConfig.surfaceType;
+  if (surfaceType !== undefined && surfaceType !== (current.connections?.surfaceConfig?.surfaceType ?? '')) {
     fields.push('connections');
     testCase.connections = desired.connections;
   }

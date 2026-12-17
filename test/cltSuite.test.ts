@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/* eslint-disable camelcase */
 import sinon from 'sinon';
 import { expect } from 'chai';
 import { parse, stringify } from 'yaml';
@@ -35,7 +34,7 @@ const saved = (): ConversationTestCasesResponse => ({
       successCriteria: 'The agent cancels the order.',
       expectedActions: '["Cancel_Order"]',
       contextVariables: [{ variableName: 'ChannelType', variableValue: 'Web' }],
-      connections: { surface_config: { surfaceType: 'Messaging' } },
+      connections: { surfaceConfig: { surfaceType: 'Messaging' } },
     },
     { testCaseId: '0bHRZ0000000002', conversationGoal: 'Where is my order?' },
   ],
@@ -205,7 +204,7 @@ describe('cltSuite', () => {
       expect(diffCltSpecWithSavedSuite(spec, saved()).changes[0].change).to.deep.equal({
         changeType: 'UPDATE',
         testCaseId: '0bHRZ0000000001',
-        testCase: { connections: { surface_config: { surfaceType: 'Voice' } } },
+        testCase: { connections: { surfaceConfig: { surfaceType: 'Voice' } } },
       });
     });
 

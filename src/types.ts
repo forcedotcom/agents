@@ -1233,7 +1233,8 @@ export type SavedConversationTestCase = {
   expectedActions?: string;
   expectedResponseFormat?: string;
   contextVariables?: Array<{ variableName: string; variableValue: string }>;
-  connections?: { surface_config?: { surfaceType?: string } };
+  /** The Connect API uses `surfaceConfig` in both directions; `surface_config` is only how Core stores it. */
+  connections?: { surfaceConfig?: { surfaceType?: string } };
 };
 
 /** A scorer configured on a saved conversation-level suite. */
@@ -1264,7 +1265,8 @@ export type ConversationTestCaseChangeFields = {
   expectedActions?: string;
   expectedResponseFormat?: string;
   contextVariables?: Array<{ variableName: string; variableValue: string }>;
-  connections?: { surface_config: { surfaceType: string } };
+  /** The Connect API uses `surfaceConfig` in both directions; `surface_config` is only how Core stores it. */
+  connections?: { surfaceConfig: { surfaceType: string } };
 };
 
 /** One change in a `PATCH conversation-test-suites/{testSuiteId}/test-cases` request. */

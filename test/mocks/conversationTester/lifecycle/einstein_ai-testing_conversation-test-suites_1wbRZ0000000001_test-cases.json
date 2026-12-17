@@ -8,7 +8,7 @@
       "expectedSubagents": "[\"Order_Management\"]",
       "expectedActions": "[\"Cancel_Order\"]",
       "contextVariables": [{ "variableName": "Channel", "variableValue": "<web>" }],
-      "connections": { "surface_config": { "surfaceType": "Messaging" } }
+      "connections": { "surfaceConfig": { "surfaceType": "Messaging" } }
     }
   ],
   "scorers": [

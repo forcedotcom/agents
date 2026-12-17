@@ -163,8 +163,7 @@ describe('ConversationTester', () => {
       expect(testCase.expectedActions).to.equal('["Cancel_Order"]');
       expect(JSON.parse(testCase.expectedActions!)).to.deep.equal(['Cancel_Order']);
       expect(testCase.contextVariables).to.deep.equal([{ variableName: 'Channel', variableValue: '<web>' }]);
-      // eslint-disable-next-line camelcase
-      expect(testCase.connections).to.deep.equal({ surface_config: { surfaceType: 'Messaging' } });
+      expect(testCase.connections).to.deep.equal({ surfaceConfig: { surfaceType: 'Messaging' } });
       expect(response.scorers).to.deep.equal([
         { name: 'task_resolution', scorerType: 'OOTB' },
         { name: 'Tone_Check', scorerType: 'Custom', status: 'Draft' },
