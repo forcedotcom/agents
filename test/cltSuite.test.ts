@@ -125,7 +125,12 @@ describe('cltSuite', () => {
     it('round-trips through YAML without changes', () => {
       const spec = parse(stringify(savedSuiteToCltSpec(saved()))) as CltTestSpec;
       validateCltSpec(spec, { target: 'saved', agentOptional: true });
-      expect(diffCltSpecWithSavedSuite(spec, saved())).to.deep.equal({ changes: [], unknownIds: [], duplicateIds: [] });
+      expect(diffCltSpecWithSavedSuite(spec, saved())).to.deep.equal({
+        changes: [],
+        ignoredScorers: [],
+        unknownIds: [],
+        duplicateIds: [],
+      });
     });
   });
 
@@ -238,6 +243,30 @@ describe('cltSuite', () => {
       expect(diff.unknownIds).to.deep.equal([{ testCaseNumber: 3, id: '0bHRZ0000000099' }]);
       expect(diff.duplicateIds).to.deep.equal([{ testCaseNumber: 4, id: '0bHRZ0000000001' }]);
       expect(diff.changes).to.deep.equal([]);
+    });
+
+    it('reports scorer edits it cannot make, without changing the test case', () => {
+      const spec = retrieved();
+      spec.testCases[0].scorers = [
+        { name: 'acceptance_criteria', expected: 'The agent cancels the order.' },
+        { name: 'action_sequence_match', expected: '["Cancel_Order"]' },
+        { name: 'displayed_actions_assertion' },
+      ];
+      spec.testCases.push({ conversationGoal: 'Track my refund.', scorers: [{ name: 'task_resolution' }] });
+      const diff = diffCltSpecWithSavedSuite(spec, saved());
+      expect(diff.ignoredScorers).to.deep.equal([
+        { testCaseNumber: 1, name: 'displayed_actions_assertion', reason: 'added' },
+        { testCaseNumber: 1, name: 'task_resolution', reason: 'removed' },
+      ]);
+      expect(diff.changes.map((c) => c.change.changeType)).to.deep.equal(['ADD']);
+    });
+
+    it('reports no scorer edits when the org does not return scorers', () => {
+      const suite = saved();
+      delete suite.scorers;
+      const spec = retrieved();
+      spec.testCases[1].scorers = [{ name: 'displayed_actions_assertion' }];
+      expect(diffCltSpecWithSavedSuite(spec, suite).ignoredScorers).to.deep.equal([]);
     });
   });
 });

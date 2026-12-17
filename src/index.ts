@@ -203,7 +203,13 @@ export {
   validateCltSpec,
   cltSpecToEphemeralInput,
 } from './cltSpec';
-export { type CltSuiteChange, type CltSuiteDiff, savedSuiteToCltSpec, diffCltSpecWithSavedSuite } from './cltSuite';
+export {
+  type CltIgnoredScorer,
+  type CltSuiteChange,
+  type CltSuiteDiff,
+  savedSuiteToCltSpec,
+  diffCltSpecWithSavedSuite,
+} from './cltSuite';
 export {
   AgentTest,
   AgentTestCreateLifecycleStages,
@@ -278,11 +284,7 @@ export {
   type ExpressContextRetrieverDetail,
 } from './expressContextTypes';
 export { ApiCatalog } from './apiCatalog';
-export {
-  McpAgentScript,
-  type McpAgentScriptActionOutput,
-  type McpAgentScriptActionsOutput,
-} from './mcpAgentScript';
+export { McpAgentScript, type McpAgentScriptActionOutput, type McpAgentScriptActionsOutput } from './mcpAgentScript';
 export {
   type McpServerType,
   type McpAuthType,

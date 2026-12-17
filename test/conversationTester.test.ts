@@ -128,7 +128,7 @@ describe('ConversationTester', () => {
     const suiteId = '1wbRZ0000000001';
     const rawHeaders = { 'X-Chatter-Entity-Encoding': 'false' };
 
-    it('listTestSuites returns conversation-level suites with HTML entities decoded', async () => {
+    it('listTestSuites returns the conversation-level suites', async () => {
       useMocks('lifecycle');
       const suites = await new ConversationTester(connection).listTestSuites(agentId);
       expect(suites).to.deep.equal([
@@ -142,23 +142,23 @@ describe('ConversationTester', () => {
       ]);
     });
 
-    it('listTestSuites sends the test type and asks for raw strings', async () => {
+    it('listTestSuites asks for conversation-level suites as raw strings', async () => {
       const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({});
-      expect(await new ConversationTester(connection).listTestSuites(agentId, 'TURN_LEVEL')).to.deep.equal([]);
+      expect(await new ConversationTester(connection).listTestSuites(agentId)).to.deep.equal([]);
       expect(request.firstCall.args).to.deep.equal([
         'GET',
-        `/einstein/ai-testing/agents/${agentId}/test-suites?testType=TURN_LEVEL`,
+        `/einstein/ai-testing/agents/${agentId}/test-suites?testType=CONVERSATION_LEVEL`,
         undefined,
         rawHeaders,
       ]);
     });
 
-    it('getTestCases decodes an HTML-encoded payload so it can be sent back with PATCH unchanged', async () => {
+    it('getTestCases returns raw strings, keeping literal entity text, so they can be sent back with PATCH unchanged', async () => {
       useMocks('lifecycle');
       const response = await new ConversationTester(connection).getTestCases(suiteId);
       const [testCase] = response.testCases;
       expect(testCase.conversationGoal).to.equal('Cancel my order "A-100"');
-      expect(testCase.successCriteria).to.equal('The agent cancels the order & confirms it');
+      expect(testCase.successCriteria).to.equal('The agent replies with the literal text &amp; and confirms');
       expect(testCase.expectedSubagents).to.equal('["Order_Management"]');
       expect(testCase.expectedActions).to.equal('["Cancel_Order"]');
       expect(JSON.parse(testCase.expectedActions!)).to.deep.equal(['Cancel_Order']);
@@ -232,7 +232,7 @@ describe('ConversationTester', () => {
       });
     });
 
-    it('getRunHistory returns runs with HTML entities decoded', async () => {
+    it('getRunHistory returns the runs', async () => {
       useMocks('lifecycle');
       const { runs } = await new ConversationTester(connection).getRunHistory({ agentId });
       expect(runs.map((r) => r.runId)).to.deep.equal(['3A2RZ0000000002', '3A2RZ0000000001']);

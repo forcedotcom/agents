@@ -25,6 +25,7 @@ import type {
   SavedConversationTestCase,
 } from './types';
 import { CltScorerCatalog, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
+import { bareContextVariableName } from './cltSpec';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSuite');
@@ -45,8 +46,6 @@ const EXPECTED_VALUE_FIELDS = {
 type ExpectedValueScorer = keyof typeof EXPECTED_VALUE_FIELDS;
 type ExpectedValueField = (typeof EXPECTED_VALUE_FIELDS)[ExpectedValueScorer];
 
-const CONTEXT_PREFIX = '$Context.';
-
 /** One change `diffCltSpecWithSavedSuite` found, with what a preview shows about it. */
 export type CltSuiteChange = {
   change: ConversationTestCaseChange;
@@ -57,8 +56,27 @@ export type CltSuiteChange = {
   fields: string[];
 };
 
+/**
+ * A scorer edit that `diffCltSpecWithSavedSuite` can't make. Only the expected values of `acceptance_criteria`,
+ * `topic_sequence_match` and `action_sequence_match` are set per test case; the suite's other scorers run on
+ * every test case.
+ */
+export type CltIgnoredScorer = {
+  /** 1-based position in the spec. */
+  testCaseNumber: number;
+  /** The scorer's API name, such as `task_resolution`. */
+  name: string;
+  /** `added`: the test case lists a scorer the suite doesn't have. `removed`: it leaves out one the suite has. */
+  reason: 'added' | 'removed';
+};
+
 export type CltSuiteDiff = {
   changes: CltSuiteChange[];
+  /**
+   * Scorer edits that aren't made, so a caller can warn about them. Empty when the saved suite doesn't return
+   * its scorers, because the edits can't be told apart then.
+   */
+  ignoredScorers: CltIgnoredScorer[];
   /** Test cases whose `id` isn't in the saved suite. No change is made for them. */
   unknownIds: Array<{ testCaseNumber: number; id: string }>;
   /** Test cases that repeat an earlier test case's `id`. */
@@ -107,7 +125,7 @@ export const savedSuiteToCltSpec = (
  * The fields compared are `conversationGoal`, `contextVariables`, `connections`, and the `expected` values of
  * `acceptance_criteria`, `topic_sequence_match` and `action_sequence_match`. Removing one of those scorers, or
  * a context variable, clears its value. Removing `connections` doesn't clear it. Other scorer changes can't be
- * made per test case and aren't compared.
+ * made per test case; they're returned in `ignoredScorers`.
  *
  * When `unknownIds` or `duplicateIds` isn't empty, don't apply the changes.
  */
@@ -117,10 +135,18 @@ export const diffCltSpecWithSavedSuite = (spec: CltTestSpec, saved: Conversation
   const changes: CltSuiteChange[] = [];
   const unknownIds: CltSuiteDiff['unknownIds'] = [];
   const duplicateIds: CltSuiteDiff['duplicateIds'] = [];
+  const ignoredScorers: CltIgnoredScorer[] = [];
+  const suiteScorers =
+    saved.scorers === undefined
+      ? undefined
+      : describableScorers(saved.scorers).names.filter((name) => !(name in EXPECTED_VALUE_FIELDS));
 
   spec.testCases.forEach((testCase, idx) => {
     const testCaseNumber = idx + 1;
     const desired = toChangeFields(testCase);
+    if (suiteScorers !== undefined) {
+      ignoredScorers.push(...ignoredScorerEdits(testCase, testCaseNumber, suiteScorers));
+    }
     if (testCase.id === undefined) {
       changes.push({
         change: {
@@ -165,7 +191,7 @@ export const diffCltSpecWithSavedSuite = (spec: CltTestSpec, saved: Conversation
       })
     );
 
-  return { changes, unknownIds, duplicateIds };
+  return { changes, ignoredScorers, unknownIds, duplicateIds };
 };
 
 // ---------------------------------------------------------------------------
@@ -173,8 +199,11 @@ export const diffCltSpecWithSavedSuite = (spec: CltTestSpec, saved: Conversation
 // ---------------------------------------------------------------------------
 
 /**
- * The suite's scorers that a spec can describe, by API key. Before Core returned `scorers` (264), only the
- * expected-value columns show which scorers a suite has, so those and `task_resolution` are used.
+ * The suite's scorers that a spec can describe, by API key.
+ *
+ * GET returned the expected-value columns (W-24091766) before it returned `scorers` (W-24990708), so an org
+ * between those two 264 patches has no `scorers`. Then only the expected-value columns show which scorers the
+ * suite has, so those and `task_resolution` are used.
  */
 const suiteScorerNames = (saved: ConversationTestCasesResponse): KnownCltScorerName[] => {
   if (saved.scorers === undefined) {
@@ -184,9 +213,20 @@ const suiteScorerNames = (saved: ConversationTestCasesResponse): KnownCltScorerN
     return ['task_resolution', ...present];
   }
 
+  const { names, skipped } = describableScorers(saved.scorers);
+  if (skipped.length > 0) {
+    warn('cltSuiteScorersSkipped', [skipped.join(', ')]);
+  }
+  return names;
+};
+
+/** Splits a suite's scorers into the ones a spec can describe, by API key, and the names of the others. */
+const describableScorers = (
+  scorers: NonNullable<ConversationTestCasesResponse['scorers']>
+): { names: KnownCltScorerName[]; skipped: string[] } => {
   const names: KnownCltScorerName[] = [];
   const skipped: string[] = [];
-  saved.scorers.forEach((scorer) => {
+  scorers.forEach((scorer) => {
     const apiName = scorer.scorerType === 'OOTB' ? cltScorerApiName(scorer.name) : undefined;
     const describable =
       apiName !== undefined && (!CltScorerCatalog[apiName].needsExpected || apiName in EXPECTED_VALUE_FIELDS);
@@ -196,10 +236,7 @@ const suiteScorerNames = (saved: ConversationTestCasesResponse): KnownCltScorerN
       skipped.push(scorer.name);
     }
   });
-  if (skipped.length > 0) {
-    warn('cltSuiteScorersSkipped', [skipped.join(', ')]);
-  }
-  return names;
+  return { names, skipped };
 };
 
 const toSpecTestCase = (testCase: SavedConversationTestCase, scorerNames: KnownCltScorerName[]): CltTestCase => {
@@ -259,6 +296,30 @@ const toChangeFields = (
         { connections: { surface_config: { surfaceType: testCase.connections.surfaceType } } }
       : {}),
   };
+};
+
+/**
+ * The test case's scorer edits that can't be made: scorers other than the expected-value ones that it adds to,
+ * or leaves out of, the suite's.
+ */
+const ignoredScorerEdits = (
+  testCase: CltTestCase,
+  testCaseNumber: number,
+  suiteScorers: KnownCltScorerName[]
+): CltIgnoredScorer[] => {
+  const listed = (testCase.scorers ?? [])
+    .map((scorer) => cltScorerApiName(scorer.name) ?? scorer.name.trim())
+    .filter((name) => !(name in EXPECTED_VALUE_FIELDS));
+  const suite = new Set<string>(suiteScorers);
+  const listedSet = new Set(listed);
+  return [
+    ...[...listedSet]
+      .filter((name) => !suite.has(name))
+      .map((name) => ({ testCaseNumber, name, reason: 'added' as const })),
+    ...suiteScorers
+      .filter((name) => !listedSet.has(name))
+      .map((name) => ({ testCaseNumber, name, reason: 'removed' as const })),
+  ];
 };
 
 /** Drops blank expected values and an empty context variable list, which an ADD doesn't need to send. */
@@ -323,10 +384,8 @@ const changedFields = (
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-const bareName = (name: string): string => {
-  const trimmed = name.trim();
-  return trimmed.startsWith(CONTEXT_PREFIX) ? trimmed.substring(CONTEXT_PREFIX.length).trim() : trimmed;
-};
+/** The name PATCH matches against the `Context Variable <name>` column: no `$Context.` prefix. */
+const bareName = (name: string): string => bareContextVariableName(name) ?? '';
 
 const isNonBlank = (value: string | undefined): value is string => value !== undefined && value.trim() !== '';
 

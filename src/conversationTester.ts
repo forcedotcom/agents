@@ -19,7 +19,6 @@ import { MaybeMock } from './maybe-mock';
 import { CtxLogger } from './ctxLogger';
 import { decodeHtmlEntities } from './utils';
 import type {
-  AiTestScope,
   AiTestSuiteListResponse,
   AiTestSuiteSummary,
   ConversationScorerOutcome,
@@ -101,26 +100,21 @@ export class ConversationTester {
   }
 
   /**
-   * Lists an agent's saved test suites. An unknown agent returns an empty list, not an error.
+   * Lists an agent's saved conversation-level test suites. An unknown agent returns an empty list, not an error.
    *
    * @param agentId - A `BotDefinition` (0Xx) or `AiAuthoringBundleDefinition` (1bY) ID; suites saved under either are returned.
-   * @param testType - Defaults to `CONVERSATION_LEVEL`.
    */
-  public async listTestSuites(
-    agentId: string,
-    testType: AiTestScope = 'CONVERSATION_LEVEL'
-  ): Promise<AiTestSuiteSummary[]> {
-    const url = `${BASE_URL}/agents/${encodeURIComponent(agentId)}/test-suites?testType=${testType}`;
+  public async listTestSuites(agentId: string): Promise<AiTestSuiteSummary[]> {
+    const url = `${BASE_URL}/agents/${encodeURIComponent(agentId)}/test-suites?testType=CONVERSATION_LEVEL`;
     const response = await this.maybeMock.request<AiTestSuiteListResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS);
-    return decodeStrings(response?.testSuites ?? []);
+    return response?.testSuites ?? [];
   }
 
   /**
    * Gets a saved conversation-level suite's test cases and scorers. The server's error (for example, the suite
    * isn't found or isn't conversation-level) is thrown as is.
    *
-   * Asks the server for raw strings, and also decodes HTML entities in case the server encodes them anyway, so the
-   * values can be sent back with `patchTestCases`.
+   * Asks the server for raw strings, so the values can be sent back with `patchTestCases` unchanged.
    */
   public async getTestCases(testSuiteId: string): Promise<ConversationTestCasesResponse> {
     const url = `${BASE_URL}/conversation-test-suites/${encodeURIComponent(testSuiteId)}/test-cases`;
@@ -130,11 +124,11 @@ export class ConversationTester {
       undefined,
       RAW_OUTPUT_HEADERS
     );
-    return decodeStrings({
+    return {
       ...response,
       testSuiteId: response?.testSuiteId ?? testSuiteId,
       testCases: response?.testCases ?? [],
-    });
+    };
   }
 
   /**
@@ -157,7 +151,7 @@ export class ConversationTester {
       { changes },
       RAW_OUTPUT_HEADERS
     );
-    return decodeStrings({ ...response, results: response?.results ?? [] });
+    return { ...response, results: response?.results ?? [] };
   }
 
   /** Deletes a saved test suite. The server doesn't check the suite's test type. */
@@ -174,7 +168,7 @@ export class ConversationTester {
     if (query.limit !== undefined) params.set('limit', String(query.limit));
     const url = `${BASE_URL}/run-history?${params.toString()}`;
     const response = await this.maybeMock.request<RunHistoryResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS);
-    return decodeStrings({ ...response, runs: response?.runs ?? [] });
+    return { ...response, runs: response?.runs ?? [] };
   }
 }
 
@@ -221,16 +215,6 @@ export function parseConversationScorerResponse(scorerResponse?: string): Conver
     ...(typeof reasoning === 'string' ? { reasoning } : {}),
   };
 }
-
-/** Decodes HTML entities in every string in `value`, at any depth. */
-const decodeStrings = <T>(value: T): T => {
-  if (typeof value === 'string') return decodeHtmlEntities(value) as T;
-  if (Array.isArray(value)) return value.map((item: unknown) => decodeStrings(item)) as T;
-  if (isRecord(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decodeStrings(item)])) as T;
-  }
-  return value;
-};
 
 const parseJson = (text: string): unknown => {
   try {

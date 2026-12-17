@@ -521,7 +521,7 @@ const simulationFields = (
 const normalizePersona = (persona: unknown): ConversationPersona => String(persona).trim().toUpperCase();
 
 /** Strips surrounding whitespace and a leading `$Context.`. Returns undefined for a blank name. */
-const bareContextVariableName = (name: unknown): string | undefined => {
+export const bareContextVariableName = (name: unknown): string | undefined => {
   if (!isNonBlankString(name)) {
     return undefined;
   }
