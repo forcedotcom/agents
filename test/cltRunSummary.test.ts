@@ -159,6 +159,25 @@ describe('summarizeConversationRunResults', () => {
     expect(summary.testCases[0].outcome).to.equal('no-result');
   });
 
+  it('reports Agent Handoff Evaluation as a comparison', () => {
+    const summary = summarizeConversationRunResults(
+      oneCase([
+        {
+          scorerName: 'Agent Handoff Evaluation',
+          scorerResponse:
+            '{"actualValue":"[\'Sales_Assistant_AEA\', \'Sales_Assistant_AEA\']","expectedValue":"[\'Sales_Assistant_AEA\']"}',
+        },
+      ])
+    );
+    expect(summary.testCases[0].scorers[0]).to.deep.equal({
+      key: 'agent_handoff_match',
+      label: 'Agent Handoff Evaluation',
+      outcome: 'comparison',
+      expected: "['Sales_Assistant_AEA']",
+      actual: "['Sales_Assistant_AEA', 'Sales_Assistant_AEA']",
+    });
+  });
+
   it('leaves a comparison out of the outcome, and a case with only comparisons has no result', () => {
     const comparison = {
       scorerName: 'Subagent Evaluation',

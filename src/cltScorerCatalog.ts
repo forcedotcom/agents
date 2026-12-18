@@ -59,8 +59,9 @@ export type CltScorerName = KnownCltScorerName | (string & NonNullable<unknown>)
  *
  * `agent_handoff_match` (SOMA: the expected sub-agent) is rejected when running without saving: ephemeral-run
  * reads a `handoffAgent` field that Platform Metabolism never writes, so the verdict is always a quietly wrong
- * Fail. Create-and-run stores the expected agent, so it's sent there, but only from a command that creates a suite
- * (`validateCltSpec`'s `allowHandoff`): GET and PATCH test-cases can't read or set it (W-25303097).
+ * Fail. Create-and-run stores the expected agent and scores it (sent as a JSON list, `["Sales_Agent"]`; a bare name
+ * fails the run with SVC001), but only from a command that creates a suite (`validateCltSpec`'s `allowHandoff`):
+ * GET and PATCH test-cases can't read or set it (W-25303097).
  * Generate-and-run rejects it in Core.
  *
  * `agent_improvement_cta` returns suggestion text, not a verdict, and Core skips it unless the test case also
@@ -133,6 +134,7 @@ export const CltScorerCatalog: Readonly<Record<KnownCltScorerName, CltScorerEntr
     targets: ['saved'],
     rejectedTargets: ['ephemeral'],
     uiLabel: 'Agent Handoff',
+    // Results have only { actualValue, expectedValue }, no verdict (live, Dec 18).
     resultLabels: ['Agent Handoff Evaluation'],
   },
   displayed_actions_assertion: {

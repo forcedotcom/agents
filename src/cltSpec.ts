@@ -221,6 +221,8 @@ export const cltSpecToEphemeralInput = (
  * - `maxTurns` is copied onto every test case (Core requires the same value on all of them).
  * - Context variable names are sent without `$Context.`, as Core stores them.
  * - A scorer the CLI doesn't know is sent as a custom scorer (`scorerType: 'Custom'`).
+ * - The expected value of `topic_sequence_match`, `action_sequence_match` and `agent_handoff_match` is sent as a
+ * JSON list string (`pft_checks` → `["pft_checks"]`), as the UI saves it.
  * - Test case `id`s (from a retrieved spec) aren't sent; a warning says so once.
  *
  * @param spec - The validated spec.
@@ -702,7 +704,7 @@ const toSavedTestCaseInput = (testCase: CltTestCase, maxTurns: number | undefine
         // `validateCltSpec` rejects `expected` on a custom scorer, so none is sent.
         scorers: testCase.scorers.map((scorer) => {
           const apiName = cltScorerApiName(scorer.name);
-          return apiName ? toKnownScorerInput(apiName, scorer) : { name: scorer.name, scorerType: 'Custom' };
+          return apiName ? toSavedScorerInput(apiName, scorer) : { name: scorer.name, scorerType: 'Custom' };
         }),
       }
     : {}),
@@ -710,6 +712,50 @@ const toSavedTestCaseInput = (testCase: CltTestCase, maxTurns: number | undefine
 
 const toKnownScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput =>
   CltScorerCatalog[apiName].needsExpected ? withExpected({ name: apiName }, scorer) : { name: apiName };
+
+/**
+ * Scorers whose expected value is a list of names. Core needs it as a JSON list string, `["Sales_Agent"]`, as the
+ * UI saves it. A bare `Sales_Agent` for `agent_handoff_match` fails the whole run with SVC001 (live, Dec 18).
+ */
+const LIST_EXPECTED_SCORERS: ReadonlySet<KnownCltScorerName> = new Set([
+  'topic_sequence_match',
+  'action_sequence_match',
+  'agent_handoff_match',
+]);
+
+const toSavedScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput => {
+  const input = toKnownScorerInput(apiName, scorer);
+  return input.expectedValue !== undefined && LIST_EXPECTED_SCORERS.has(apiName)
+    ? { ...input, expectedValue: toExpectedList(input.expectedValue) }
+    : input;
+};
+
+/**
+ * An expected value as a JSON list string. Accepts a JSON list (`["a","b"]`), a bracketed list with single quotes
+ * or none (`['a', 'b']`, `[a, b]`), or comma-separated names (`a, b`); one name becomes a one-item list.
+ */
+const toExpectedList = (value: string): string => {
+  const trimmed = value.trim();
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+      return JSON.stringify(parsed.map((item: string) => item.trim()).filter((item) => item.length > 0));
+    }
+  } catch {
+    // Not JSON: parsed below.
+  }
+  const inner = trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+  const names = inner
+    .split(',')
+    .map((item) =>
+      item
+        .trim()
+        .replace(/^(['"])(.*)\1$/, '$2')
+        .trim()
+    )
+    .filter((item) => item.length > 0);
+  return JSON.stringify(names);
+};
 
 const withExpected = (input: ConversationTestScorerInput, scorer: CltTestCaseScorer): ConversationTestScorerInput =>
   scorer.expected !== undefined ? { ...input, expectedValue: scorer.expected } : input;

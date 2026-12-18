@@ -1012,8 +1012,46 @@ describe('cltSpec', () => {
       expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases[0].scorers).to.deep.equal([
         { name: 'task_resolution' },
         { name: 'agent_improvement_cta' },
-        { name: 'agent_handoff_match', expectedValue: 'pft_checks' },
+        { name: 'agent_handoff_match', expectedValue: '["pft_checks"]' },
         { name: 'Billing_Tone_Scorer', scorerType: 'Custom' },
+      ]);
+    });
+
+    it('sends subagent, action and handoff expected values as JSON lists, whatever list form the spec uses', () => {
+      const spec = edited((s) => {
+        s.testCases = [
+          {
+            conversationGoal: 'a',
+            scorers: [
+              { name: 'topic_sequence_match', expected: '["Returns", "Billing"]' },
+              { name: 'action_assertion', expected: "['Get_Order_Status', 'Draft_Email']" },
+              { name: 'agent_handoff_match', expected: ' Sales_Assistant_AEA ' },
+              { name: 'acceptance_criteria', expected: 'The agent confirms the order, then the refund.' },
+            ],
+          },
+          {
+            conversationGoal: 'b',
+            scorers: [
+              { name: 'topic_sequence_match', expected: 'Returns, Billing' },
+              { name: 'action_sequence_match', expected: '[Get_Order_Status]' },
+              { name: 'agent_handoff_match', expected: '[]' },
+            ],
+          },
+        ];
+      });
+      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases.map((tc) => tc.scorers)).to.deep.equal([
+        [
+          { name: 'topic_sequence_match', expectedValue: '["Returns","Billing"]' },
+          { name: 'action_sequence_match', expectedValue: '["Get_Order_Status","Draft_Email"]' },
+          { name: 'agent_handoff_match', expectedValue: '["Sales_Assistant_AEA"]' },
+          { name: 'acceptance_criteria', expectedValue: 'The agent confirms the order, then the refund.' },
+        ],
+        [
+          { name: 'topic_sequence_match', expectedValue: '["Returns","Billing"]' },
+          { name: 'action_sequence_match', expectedValue: '["Get_Order_Status"]' },
+          { name: 'agent_handoff_match', expectedValue: '[]' },
+        ],
       ]);
     });
 

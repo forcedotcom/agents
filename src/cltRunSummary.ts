@@ -22,9 +22,10 @@ import type { CltTestSpec, ConversationTestCaseResult, ConversationTestResultsRe
  * What a scorer returned:
  * - `scored`: a verdict (`verdict` is PASS, FAIL or ERROR).
  * - `suggestion`: text with no pass or fail (`agent_improvement_cta`). `explanation` has the text.
- * - `comparison`: the expected and actual values, with no verdict. Subagent Evaluation and Action Evaluation
- * return only `{ actualValue, expectedValue }` (live on 264-patch, Dec 17), and Core doesn't say how they're
- * compared, so the CLI doesn't decide pass or fail. `expected` and `actual` have the values.
+ * - `comparison`: the expected and actual values, with no verdict. Subagent, Action and Agent Handoff Evaluation
+ * return only `{ actualValue, expectedValue }` per test case (live on 264-patch, Dec 17–18). Core works out their
+ * pass rate only for the run summary, and doesn't publish the rule, so the CLI doesn't decide pass or fail per
+ * test case. `expected` and `actual` have the values.
  * - `no-result`: nothing yet (the run is in progress) or nothing at all (the run failed; when one scorer fails,
  * none of the scorers has a result).
  */
@@ -144,7 +145,7 @@ const summarizeScorer = (label: string, scorerResponse: string | undefined): Clt
       ? { ...base, outcome: 'no-result' }
       : { ...base, outcome: 'suggestion', explanation: suggestion };
   }
-  // Subagent and Action Evaluation: `{ actualValue, expectedValue }`, with no verdict.
+  // Subagent, Action and Agent Handoff Evaluation: `{ actualValue, expectedValue }`, with no verdict.
   if (
     raw &&
     raw.status === undefined &&
