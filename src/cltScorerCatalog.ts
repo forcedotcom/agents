@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { SavedConversationTestCase } from './types';
+
 /**
  * Where a CLT spec is headed. Limits and the allowed scorers differ:
  * - `ephemeral`: `conversation-tests/ephemeral-run`, run without saving.
@@ -55,10 +57,14 @@ export type CltScorerName = KnownCltScorerName | (string & NonNullable<unknown>)
  * `com.salesforce.agentforce.testing.center.acceptanceCriteria`, and `displayed_actions_assertion` needs
  * scoring for CLT enabled. The CLI can't read gates, so a closed gate surfaces as Core's error.
  *
- * `agent_handoff_match` is in the wizard but has no targets: Core accepts it, but neither endpoint scores
- * it correctly in 264. ephemeral-run reads a `handoffAgent` field that Platform Metabolism never writes, so
- * it always fails, and create-and-run doesn't save the expected agent. Because the verdict is quietly wrong,
- * it's the one scorer the CLI rejects. Turn it on when Core fixes them.
+ * `agent_handoff_match` (SOMA: the expected sub-agent) is rejected when running without saving: ephemeral-run
+ * reads a `handoffAgent` field that Platform Metabolism never writes, so the verdict is always a quietly wrong
+ * Fail. Create-and-run stores the expected agent, so it's sent there, but only from a command that creates a suite
+ * (`validateCltSpec`'s `allowHandoff`): GET and PATCH test-cases can't read or set it (W-25303097).
+ * Generate-and-run rejects it in Core.
+ *
+ * `agent_improvement_cta` returns suggestion text, not a verdict, and Core skips it unless the test case also
+ * has `task_resolution` or `acceptance_criteria` (`requiresOneOf`).
  *
  * No Connect API returns this list today; update it when the wizard's CLT scorer list changes.
  */
@@ -68,7 +74,8 @@ export type KnownCltScorerName =
   | 'topic_sequence_match'
   | 'action_sequence_match'
   | 'agent_handoff_match'
-  | 'displayed_actions_assertion';
+  | 'displayed_actions_assertion'
+  | 'agent_improvement_cta';
 
 /** Catalog row describing a single CLT scorer. */
 export type CltScorerEntry = {
@@ -77,8 +84,17 @@ export type CltScorerEntry = {
   needsExpected: boolean;
   /** Endpoints that score it correctly. Empty: not available from the CLI yet. */
   targets: readonly CltRunTarget[];
+  /** Endpoints that accept it but score it wrongly, so the CLI rejects it there. */
+  rejectedTargets?: readonly CltRunTarget[];
+  /** Core skips the scorer unless the same test case also has one of these. */
+  requiresOneOf?: readonly KnownCltScorerName[];
   /** Label shown in the Testing Center wizard. */
   uiLabel: string;
+  /**
+   * `scorerName` labels in saved-suite run results (`runs/{runId}/results`), newest first. Core renamed some
+   * between releases, so every known label is kept.
+   */
+  resultLabels: readonly string[];
 };
 
 /* eslint-disable camelcase */
@@ -87,37 +103,67 @@ export const CltScorerCatalog: Readonly<Record<KnownCltScorerName, CltScorerEntr
     needsExpected: false,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Task Resolution',
+    resultLabels: ['Task Resolution Evaluation'],
   },
   acceptance_criteria: {
     aliases: ['success_criteria'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Success Criteria',
+    resultLabels: ['Success Criteria Evaluation', 'Acceptance Criteria Evaluation'],
   },
   topic_sequence_match: {
     aliases: ['subagents_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Subagents Assertion',
+    // Saved-suite results have only { actualValue, expectedValue }, no verdict (see summarizeConversationRunResults).
+    resultLabels: ['Subagent Evaluation', 'Topic Evaluation'],
   },
   action_sequence_match: {
     aliases: ['action_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
     uiLabel: 'Action Assertion',
+    // Label checked live on 264-patch (Dec 17). Results have only { actualValue, expectedValue }, no verdict.
+    resultLabels: ['Action Evaluation'],
   },
   agent_handoff_match: {
     needsExpected: true,
-    targets: [],
+    targets: ['saved'],
+    rejectedTargets: ['ephemeral'],
     uiLabel: 'Agent Handoff',
+    resultLabels: ['Agent Handoff Evaluation'],
   },
   displayed_actions_assertion: {
     needsExpected: true,
     targets: ['saved'],
     uiLabel: 'Displayed Actions',
+    resultLabels: ['Response Format Assertion', 'Displayed Actions Evaluation'],
+  },
+  agent_improvement_cta: {
+    needsExpected: false,
+    targets: ['saved'],
+    requiresOneOf: ['task_resolution', 'acceptance_criteria'],
+    uiLabel: 'Agent Improvement Suggestions',
+    resultLabels: ['Agent Improvement Suggestions Evaluation'],
   },
 } as const;
 /* eslint-enable camelcase */
+
+/**
+ * Saved-suite test case fields that hold a scorer's per-test-case `expected` value. A saved suite has its scorers
+ * at the suite level; only these three keep an expected value on each test case that GET and PATCH test-cases
+ * read and write. The expected agent of `agent_handoff_match` isn't one of them (W-25303097).
+ */
+export const EXPECTED_VALUE_FIELDS = {
+  // eslint-disable-next-line camelcase
+  acceptance_criteria: 'successCriteria',
+  // eslint-disable-next-line camelcase
+  topic_sequence_match: 'expectedSubagents',
+  // eslint-disable-next-line camelcase
+  action_sequence_match: 'expectedActions',
+} as const satisfies Partial<Record<KnownCltScorerName, keyof SavedConversationTestCase>>;
 
 /** True when `s` is a key of `CltScorerCatalog` (an API key, not an alias such as `success_criteria`). */
 export const isCltScorerName = (s: string): s is KnownCltScorerName =>
@@ -140,4 +186,14 @@ export const cltScorerApiName = (name: string): KnownCltScorerName | undefined =
 export const cltScorersFor = (target: CltRunTarget): KnownCltScorerName[] =>
   (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).filter((name) =>
     CltScorerCatalog[name].targets.includes(target)
+  );
+
+/**
+ * The API key for a `scorerName` in saved-suite run results, such as `acceptance_criteria` for
+ * "Success Criteria Evaluation". Returns undefined for a label the CLI doesn't know (a custom scorer, or a
+ * scorer from a newer Core release).
+ */
+export const cltScorerForResultLabel = (label: string): KnownCltScorerName | undefined =>
+  (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).find((key) =>
+    CltScorerCatalog[key].resultLabels.includes(label)
   );

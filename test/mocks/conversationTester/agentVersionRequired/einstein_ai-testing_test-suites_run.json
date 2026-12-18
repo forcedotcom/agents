@@ -1,0 +1,6 @@
+[
+  {
+    "errorCode": "BAD_REQUEST",
+    "message": "'agentId' and 'agentVersionId' must both be provided together"
+  }
+]

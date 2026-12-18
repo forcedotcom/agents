@@ -1,0 +1,6 @@
+[
+  {
+    "errorCode": "BAD_REQUEST",
+    "message": "Unable to start test run. A run may already be in progress, or the suite has no runnable test cases."
+  }
+]

@@ -20,11 +20,16 @@ import { expect } from 'chai';
 import { parse } from 'yaml';
 import { Lifecycle, SfError } from '@salesforce/core';
 import {
+  CLT_MAX_SAVED_TEST_CASES,
   CLT_MAX_TEST_CASES,
   CLT_PERSONAS,
   CLT_MAX_TURNS,
   CltScorerCatalog,
   cltScorersFor,
+  cltScorerForResultLabel,
+  cltGenerateInput,
+  cltSpecToCreateAndRunInput,
+  EXPECTED_VALUE_FIELDS,
   cltSpecToEphemeralInput,
   isCltScorerName,
   cltScorerApiName,
@@ -32,6 +37,7 @@ import {
   cltPersonaApiName,
   isCltSpec,
   validateCltSpec,
+  type CltGenerateOptions,
   type CltRunTarget,
   type CltTestSpec,
 } from '../src';
@@ -58,9 +64,15 @@ const edited = (edit: (spec: Record<string, unknown>) => void): CltTestSpec => {
 const firstCase = (spec: Record<string, unknown>): Record<string, unknown> =>
   (spec.testCases as Array<Record<string, unknown>>)[0];
 
-const expectError = (spec: CltTestSpec, target: CltRunTarget, name: string, contains?: string): void => {
+const expectError = (
+  spec: CltTestSpec,
+  target: CltRunTarget,
+  name: string,
+  contains?: string,
+  allowHandoff?: boolean
+): void => {
   try {
-    validateCltSpec(spec, { target });
+    validateCltSpec(spec, { target, allowHandoff });
     expect.fail(`expected ${name}`);
   } catch (err) {
     expect((err as SfError).name).to.equal(name);
@@ -102,6 +114,7 @@ describe('cltSpec', () => {
         'action_sequence_match',
         'agent_handoff_match',
         'displayed_actions_assertion',
+        'agent_improvement_cta',
       ]);
       expect(cltScorersFor('ephemeral')).to.deep.equal([
         'task_resolution',
@@ -114,9 +127,15 @@ describe('cltSpec', () => {
         'acceptance_criteria',
         'topic_sequence_match',
         'action_sequence_match',
+        'agent_handoff_match',
         'displayed_actions_assertion',
+        'agent_improvement_cta',
       ]);
-      expect(CltScorerCatalog.agent_handoff_match.targets).to.be.empty;
+      expect(CltScorerCatalog.agent_handoff_match.rejectedTargets).to.deep.equal(['ephemeral']);
+      expect(CltScorerCatalog.agent_improvement_cta.requiresOneOf).to.deep.equal([
+        'task_resolution',
+        'acceptance_criteria',
+      ]);
       expect(CltScorerCatalog.acceptance_criteria.uiLabel).to.equal('Success Criteria');
       expect(CltScorerCatalog.topic_sequence_match.uiLabel).to.equal('Subagents Assertion');
       expect(isCltScorerName('task_resolution')).to.be.true;
@@ -133,6 +152,18 @@ describe('cltSpec', () => {
       expect(cltScorerApiName('acceptance_criteria')).to.equal('acceptance_criteria');
       expect(cltScorerApiName('task_resolution')).to.equal('task_resolution');
       expect(cltScorerApiName('coherence')).to.be.undefined;
+    });
+
+    it('maps saved-suite result labels, old and new, to the API key', () => {
+      expect(cltScorerForResultLabel('Task Resolution Evaluation')).to.equal('task_resolution');
+      expect(cltScorerForResultLabel('Success Criteria Evaluation')).to.equal('acceptance_criteria');
+      expect(cltScorerForResultLabel('Acceptance Criteria Evaluation')).to.equal('acceptance_criteria');
+      expect(cltScorerForResultLabel('Subagent Evaluation')).to.equal('topic_sequence_match');
+      expect(cltScorerForResultLabel('Topic Evaluation')).to.equal('topic_sequence_match');
+      expect(cltScorerForResultLabel('Agent Handoff Evaluation')).to.equal('agent_handoff_match');
+      expect(cltScorerForResultLabel('Response Format Assertion')).to.equal('displayed_actions_assertion');
+      expect(cltScorerForResultLabel('Agent Improvement Suggestions Evaluation')).to.equal('agent_improvement_cta');
+      expect(cltScorerForResultLabel('Tone_Check')).to.be.undefined;
     });
 
     it('uses the Core persona name in a spec and maps the UI name alias to it, in any case', () => {
@@ -164,6 +195,32 @@ describe('cltSpec', () => {
       expect(() => validateCltSpec({ ...minimal(), maxTurns: 100 }, { target: 'saved' })).to.not.throw();
       expect(CLT_MAX_TURNS).to.deep.equal({ ephemeral: 30, saved: 100 });
       expect(CLT_MAX_TEST_CASES).to.equal(250);
+      expect(CLT_MAX_SAVED_TEST_CASES).to.equal(1000);
+    });
+
+    it('accepts 1000 test cases in a saved suite, with a warning', () => {
+      const spec = edited((s) => (s.testCases = Array.from({ length: 1000 }, () => ({ conversationGoal: 'x' }))));
+      expect(() => validateCltSpec(spec, { target: 'saved' })).to.not.throw();
+      expect(warnings()).to.have.length(1);
+    });
+
+    it('accepts agent_handoff_match with an expected agent when creating a saved suite', () => {
+      const spec = edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }]));
+      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      expect(warnSpy.called).to.be.false;
+    });
+
+    it('accepts agent_improvement_cta with task_resolution or acceptance_criteria', () => {
+      for (const other of [{ name: 'task_resolution' }, { name: 'success_criteria', expected: 'Refunds it.' }]) {
+        const spec = edited((s) => (firstCase(s).scorers = [{ name: 'agent_improvement_cta' }, other]));
+        expect(() => validateCltSpec(spec, { target: 'saved' })).to.not.throw();
+      }
+    });
+
+    it('accepts a custom scorer in a saved suite without a warning', () => {
+      const spec = edited((s) => (firstCase(s).scorers = [{ name: 'Billing_Tone_Scorer' }]));
+      validateCltSpec(spec, { target: 'saved' });
+      expect(warnSpy.called).to.be.false;
     });
 
     it('accepts displayed_actions_assertion when saving', () => {
@@ -253,8 +310,14 @@ describe('cltSpec', () => {
         title: 'more than 250 test cases',
         spec: () =>
           edited((s) => (s.testCases = Array.from({ length: 251 }, () => ({ conversationGoal: 'Return an item.' })))),
-        contains: '251 test cases, more than the 250',
+        contains: '251 test cases, more than 250. Saving works',
         target: 'saved',
+      },
+      {
+        title: 'more than 250 test cases without saving',
+        spec: () =>
+          edited((s) => (s.testCases = Array.from({ length: 251 }, () => ({ conversationGoal: 'Return an item.' })))),
+        contains: '251 test cases, more than the 250',
       },
       {
         title: 'a saved-only scorer without saving',
@@ -268,10 +331,9 @@ describe('cltSpec', () => {
         title: 'a turn-level scorer the wizard does not offer for CLT',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'coherence' }])),
         contains:
-          'Known scorers in a saved suite: task_resolution (Task Resolution), acceptance_criteria (Success Criteria), ' +
-          'topic_sequence_match (Subagents Assertion), action_sequence_match (Action Assertion), ' +
-          'displayed_actions_assertion (Displayed Actions).',
-        target: 'saved',
+          'Known scorers when running without saving: task_resolution (Task Resolution), ' +
+          'acceptance_criteria (Success Criteria), topic_sequence_match (Subagents Assertion), ' +
+          'action_sequence_match (Action Assertion).',
       },
       {
         title: 'an unknown scorer without saving (lists only scorers known to work without saving)',
@@ -346,7 +408,14 @@ describe('cltSpec', () => {
   });
 
   describe('validateCltSpec: rejected specs', () => {
-    type Case = { title: string; spec: () => CltTestSpec; error: string; contains?: string; target?: CltRunTarget };
+    type Case = {
+      title: string;
+      spec: () => CltTestSpec;
+      error: string;
+      contains?: string;
+      target?: CltRunTarget;
+      allowHandoff?: boolean;
+    };
     const cases: Case[] = [
       { title: 'non-object spec', spec: () => null as unknown as CltTestSpec, error: 'cltSpecNotObject' },
       {
@@ -723,29 +792,63 @@ describe('cltSpec', () => {
         error: 'cltScorerMissingExpected',
       },
       {
-        title: 'agent_handoff_match without expected, before checking expected',
+        title: 'agent_handoff_match without expected and without saving, before checking expected',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match' }])),
-        error: 'cltScorerNotAvailable',
+        error: 'cltScorerRejectedTarget',
       },
       {
-        title: 'agent_handoff_match without expected in a saved suite',
+        title: 'agent_handoff_match without expected when creating a saved suite',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match' }])),
-        error: 'cltScorerNotAvailable',
+        error: 'cltScorerMissingExpected',
         target: 'saved',
+        allowHandoff: true,
+      },
+      {
+        title: 'agent_handoff_match in a saved suite without allowHandoff (GET and PATCH test-cases miss it)',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }])),
+        error: 'cltHandoffCreateOnly',
+        contains: "'agent_handoff_match' on test case 1 can only be set when creating a suite",
+        target: 'saved',
+      },
+      {
+        title: 'agent_handoff_match without saving, even with allowHandoff',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }])),
+        error: 'cltScorerRejectedTarget',
+        allowHandoff: true,
       },
       {
         title: 'agent_handoff_match without saving (Core always fails it)',
         spec: () =>
           edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'CheckoutAgent' }])),
-        error: 'cltScorerNotAvailable',
-        contains: 'Agent Handoff',
+        error: 'cltScorerRejectedTarget',
+        contains: "can't be used when running without saving",
       },
       {
-        title: 'agent_handoff_match in a saved suite (Core drops the expected agent)',
+        title: 'agent_improvement_cta without task_resolution or acceptance_criteria',
         spec: () =>
-          edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'CheckoutAgent' }])),
-        error: 'cltScorerNotAvailable',
-        contains: "'agent_handoff_match'",
+          edited(
+            (s) =>
+              (firstCase(s).scorers = [
+                { name: 'agent_improvement_cta' },
+                { name: 'topic_sequence_match', expected: '["Returns"]' },
+              ])
+          ),
+        error: 'cltScorerMissingDependency',
+        contains: "'agent_improvement_cta' on test case 1 needs task_resolution or acceptance_criteria",
+        target: 'saved',
+      },
+      {
+        title: 'an expected value on a custom scorer in a saved suite',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'Billing_Tone_Scorer', expected: 'calm' }])),
+        error: 'cltCustomScorerExpected',
+        contains: "'Billing_Tone_Scorer' on test case 1",
+        target: 'saved',
+      },
+      {
+        title: 'more than 1000 test cases in a saved suite',
+        spec: () => edited((s) => (s.testCases = Array.from({ length: 1001 }, () => ({ conversationGoal: 'x' })))),
+        error: 'cltTooManySavedTestCases',
+        contains: '1001 test cases. A saved suite can have at most 1000',
         target: 'saved',
       },
       {
@@ -758,7 +861,7 @@ describe('cltSpec', () => {
 
     for (const c of cases) {
       it(`rejects ${c.title}`, () => {
-        expectError(c.spec(), c.target ?? 'ephemeral', c.error, c.contains);
+        expectError(c.spec(), c.target ?? 'ephemeral', c.error, c.contains, c.allowHandoff);
       });
     }
   });
@@ -844,6 +947,220 @@ describe('cltSpec', () => {
         expect((err as SfError).name).to.equal('cltAgentNotResolved');
         expect((err as SfError).message).to.include('Returns_Agent');
       }
+    });
+  });
+
+  describe('cltSpecToCreateAndRunInput', () => {
+    it('maps the fixture to the create-and-run body', () => {
+      const spec = fixture();
+      validateCltSpec(spec, { target: 'saved' });
+      expect(cltSpecToCreateAndRunInput(spec, AGENT)).to.deep.equal({
+        name: 'Returns_CLT',
+        description: 'Conversation-level tests for the returns flow',
+        ...AGENT,
+        persona: 'FRUSTRATED',
+        enableSimulationMode: true,
+        previewConfig: {
+          excludedActionsFromSimulate: [{ subagent: 'Order_Management', actions: [{ name: 'Cancel_Order' }] }],
+        },
+        testCases: [
+          {
+            conversationGoal: 'Return a damaged blender bought last week and get a refund to the original card.',
+            maxTurns: 10,
+            contextVariables: [{ variableName: 'ChannelType', variableValue: 'Web' }],
+            connections: { surfaceConfig: { surfaceType: 'Messaging' } },
+            scorers: [
+              { name: 'task_resolution' },
+              {
+                name: 'acceptance_criteria',
+                expectedValue: 'The agent confirms the refund amount and the card it goes to.',
+              },
+            ],
+          },
+          { conversationGoal: 'Ask whether an opened item can be returned after 45 days.', maxTurns: 10 },
+        ],
+      });
+    });
+
+    it('targets the draft project, sends forceRun and evaluationMode, and omits unset fields', () => {
+      const spec = edited((s) => {
+        delete s.subjectName;
+        s.project = { projectId: '1bY1', projectVersionId: '1bZ1' };
+        s.evaluationMode = 'TEXT';
+      });
+      validateCltSpec(spec, { target: 'saved' });
+      expect(cltSpecToCreateAndRunInput(spec, undefined, { forceRun: false })).to.deep.equal({
+        name: 'Min',
+        projectId: '1bY1',
+        projectVersionId: '1bZ1',
+        evaluationMode: 'TEXT',
+        forceRun: false,
+        testCases: [{ conversationGoal: 'Return an item.' }],
+      });
+    });
+
+    it('sends handoff with its expected agent, a custom scorer by type, and drops expected on scorers that take none', () => {
+      const spec = edited((s) => {
+        firstCase(s).scorers = [
+          { name: 'task_resolution', expected: 'ignored' },
+          { name: 'agent_improvement_cta' },
+          { name: 'agent_handoff_match', expected: 'pft_checks' },
+          { name: 'Billing_Tone_Scorer' },
+        ];
+      });
+      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases[0].scorers).to.deep.equal([
+        { name: 'task_resolution' },
+        { name: 'agent_improvement_cta' },
+        { name: 'agent_handoff_match', expectedValue: 'pft_checks' },
+        { name: 'Billing_Tone_Scorer', scorerType: 'Custom' },
+      ]);
+    });
+
+    it('ignores test case ids with one warning', () => {
+      const spec = edited((s) => {
+        s.testCases = [
+          { id: '1W6RZ0000000001', conversationGoal: 'a' },
+          { id: '1W6RZ0000000002', conversationGoal: 'b' },
+        ];
+      });
+      validateCltSpec(spec, { target: 'saved' });
+      expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases).to.deep.equal([
+        { conversationGoal: 'a' },
+        { conversationGoal: 'b' },
+      ]);
+      expect(warnings()).to.have.length(1);
+      expect(warnings()[0]).to.include('update --suite-id');
+    });
+
+    it('throws when a published agent was not resolved', () => {
+      expect(() => cltSpecToCreateAndRunInput(minimal())).to.throw(/Returns_Agent/);
+    });
+  });
+
+  describe('cltGenerateInput', () => {
+    const base = (): CltGenerateOptions => ({ name: 'Generated', numberOfTestCases: 3, agent: AGENT });
+
+    const expectGenerateError = (options: CltGenerateOptions, name: string, contains?: string): void => {
+      try {
+        cltGenerateInput(options);
+        expect.fail(`expected ${name}`);
+      } catch (err) {
+        expect((err as SfError).name).to.equal(name);
+        if (contains) {
+          expect((err as SfError).message).to.include(contains);
+        }
+      }
+    };
+
+    it('builds the minimal body for a published agent', () => {
+      expect(cltGenerateInput(base())).to.deep.equal({ name: 'Generated', numberOfTestCases: 3, ...AGENT });
+      expect(warnSpy.called).to.be.false;
+    });
+
+    it('maps every option, by API name, for a draft agent', () => {
+      const input = cltGenerateInput({
+        name: 'Generated',
+        numberOfTestCases: 5,
+        project: { projectId: '1bY1', projectVersionId: '1bZ1' },
+        description: 'From the CLI',
+        customInstructions: 'Focus on password reset requests.',
+        language: 'en_US',
+        scorers: ['task_resolution', 'success_criteria', 'agent_improvement_cta', 'Billing_Tone_Scorer'],
+        persona: 'distracted',
+        evaluationMode: 'TEXT',
+        subagents: ['Order_Management'],
+        contextVariables: [{ name: '$Context.ChannelType', value: 'Web' }],
+        simulation: { enabled: true, excludedActions: [{ subagent: 'Order_Management', actions: ['Cancel_Order'] }] },
+        forceRun: false,
+      });
+      expect(input).to.deep.equal({
+        name: 'Generated',
+        numberOfTestCases: 5,
+        projectId: '1bY1',
+        projectVersionId: '1bZ1',
+        description: 'From the CLI',
+        customInstructions: 'Focus on password reset requests.',
+        language: 'en_US',
+        scorers: ['task_resolution', 'acceptance_criteria', 'agent_improvement_cta', 'Billing_Tone_Scorer'],
+        persona: 'DISTRACTED_DAD',
+        evaluationMode: 'TEXT',
+        subagents: ['Order_Management'],
+        contextVariables: [{ variableName: 'ChannelType', variableValue: 'Web' }],
+        enableSimulationMode: true,
+        previewConfig: {
+          excludedActionsFromSimulate: [{ subagent: 'Order_Management', actions: [{ name: 'Cancel_Order' }] }],
+        },
+        forceRun: false,
+      });
+      expect(warnSpy.called).to.be.false;
+    });
+
+    it('warns about an unknown persona or evaluation mode and sends them', () => {
+      const input = cltGenerateInput({ ...base(), persona: 'grumpy', evaluationMode: 'VIDEO' });
+      expect(input).to.deep.include({ persona: 'GRUMPY', evaluationMode: 'VIDEO' });
+      expect(warnings()).to.have.length(2);
+      expect(warnings()[0]).to.include("Persona 'grumpy'");
+      expect(warnings()[1]).to.include("Evaluation mode 'VIDEO'");
+    });
+
+    it('leaves the org test case limit to Core', () => {
+      expect(cltGenerateInput({ ...base(), numberOfTestCases: 1000 }).numberOfTestCases).to.equal(1000);
+    });
+
+    it('rejects a blank name', () => {
+      expectGenerateError({ ...base(), name: ' ' }, 'cltGenerateMissingName');
+    });
+
+    for (const count of [0, -1, 2.5, Number.NaN, '3' as unknown as number]) {
+      it(`rejects numberOfTestCases ${String(count)}`, () => {
+        expectGenerateError({ ...base(), numberOfTestCases: count }, 'cltGenerateInvalidCount');
+      });
+    }
+
+    it('rejects neither or both of agent and project', () => {
+      expectGenerateError({ name: 'n', numberOfTestCases: 1 }, 'cltGenerateAgentIdentity');
+      expectGenerateError(
+        { ...base(), project: { projectId: '1bY1', projectVersionId: '1bZ1' } },
+        'cltGenerateAgentIdentity'
+      );
+    });
+
+    it('rejects agent_handoff_match, which Core rejects for generated test cases', () => {
+      expectGenerateError({ ...base(), scorers: ['agent_handoff_match'] }, 'cltGenerateHandoff', 'expected agent');
+    });
+
+    it('rejects agent_improvement_cta without task_resolution or acceptance_criteria', () => {
+      expectGenerateError(
+        { ...base(), scorers: ['agent_improvement_cta', 'topic_sequence_match'] },
+        'cltGenerateMissingDependency',
+        "'agent_improvement_cta' needs task_resolution or acceptance_criteria"
+      );
+    });
+
+    it('rejects a blank scorer or context variable name, and a bad simulation', () => {
+      expectGenerateError({ ...base(), scorers: [''] }, 'cltGenerateScorerMissingName');
+      expectGenerateError(
+        { ...base(), contextVariables: [{ name: '$Context.', value: 'x' }] },
+        'cltGenerateContextVariableMissingName'
+      );
+      expectGenerateError(
+        { ...base(), simulation: { excludedActions: [{ subagent: 'Orders', actions: [] }] } },
+        'cltSimulationMissingActions'
+      );
+    });
+  });
+
+  describe('EXPECTED_VALUE_FIELDS', () => {
+    it('lists the scorers with a per-test-case expected value in a saved suite', () => {
+      expect(EXPECTED_VALUE_FIELDS).to.deep.equal({
+        // eslint-disable-next-line camelcase
+        acceptance_criteria: 'successCriteria',
+        // eslint-disable-next-line camelcase
+        topic_sequence_match: 'expectedSubagents',
+        // eslint-disable-next-line camelcase
+        action_sequence_match: 'expectedActions',
+      });
     });
   });
 });
