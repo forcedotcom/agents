@@ -122,6 +122,140 @@ describe('ConversationTester', () => {
       );
     });
   });
+
+  describe('saved-suite lifecycle', () => {
+    const agentId = '0XxRZ0000000001';
+    const suiteId = '1wbRZ0000000001';
+    const rawHeaders = { 'X-Chatter-Entity-Encoding': 'false' };
+
+    it('listTestSuites returns the conversation-level suites', async () => {
+      useMocks('lifecycle');
+      const suites = await new ConversationTester(connection).listTestSuites(agentId);
+      expect(suites).to.deep.equal([
+        {
+          testSuiteId: suiteId,
+          worksheetId: '1wsRZ0000000001',
+          name: 'Orders & Returns',
+          createdDate: '2026-12-01T10:00:00.000Z',
+          testType: 'CONVERSATION_LEVEL',
+        },
+      ]);
+    });
+
+    it('listTestSuites asks for conversation-level suites as raw strings', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({});
+      expect(await new ConversationTester(connection).listTestSuites(agentId)).to.deep.equal([]);
+      expect(request.firstCall.args).to.deep.equal([
+        'GET',
+        `/einstein/ai-testing/agents/${agentId}/test-suites?testType=CONVERSATION_LEVEL`,
+        undefined,
+        rawHeaders,
+      ]);
+    });
+
+    it('getTestCases returns raw strings, keeping literal entity text, so they can be sent back with PATCH unchanged', async () => {
+      useMocks('lifecycle');
+      const response = await new ConversationTester(connection).getTestCases(suiteId);
+      const [testCase] = response.testCases;
+      expect(testCase.conversationGoal).to.equal('Cancel my order "A-100"');
+      expect(testCase.successCriteria).to.equal('The agent replies with the literal text &amp; and confirms');
+      expect(testCase.expectedSubagents).to.equal('["Order_Management"]');
+      expect(testCase.expectedActions).to.equal('["Cancel_Order"]');
+      expect(JSON.parse(testCase.expectedActions!)).to.deep.equal(['Cancel_Order']);
+      expect(testCase.contextVariables).to.deep.equal([{ variableName: 'Channel', variableValue: '<web>' }]);
+      expect(testCase.connections).to.deep.equal({ surfaceConfig: { surfaceType: 'Messaging' } });
+      expect(response.scorers).to.deep.equal([
+        { name: 'task_resolution', scorerType: 'OOTB' },
+        { name: 'Tone_Check', scorerType: 'Custom', status: 'Draft' },
+      ]);
+    });
+
+    it('getTestCases asks for raw strings and defaults missing fields', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({});
+      expect(await new ConversationTester(connection).getTestCases(suiteId)).to.deep.equal({
+        testSuiteId: suiteId,
+        testCases: [],
+      });
+      expect(request.firstCall.args).to.deep.equal([
+        'GET',
+        `/einstein/ai-testing/conversation-test-suites/${suiteId}/test-cases`,
+        undefined,
+        rawHeaders,
+      ]);
+    });
+
+    it('patchTestCases sends the changes and returns per-change results', async () => {
+      useMocks('patchTestCases');
+      const response = await new ConversationTester(connection).patchTestCases(suiteId, [
+        { changeType: 'ADD', testCase: { conversationGoal: 'Return an item' } },
+        { changeType: 'UPDATE', testCaseId: '0WRRZ0000000001', testCase: { expectedActions: '["Cancel_Order"]' } },
+        { changeType: 'DELETE', testCaseId: '0WRRZ0000000003' },
+      ]);
+      expect(response.results.map((r) => r.status)).to.deep.equal(['SUCCESS', 'FAILED', 'SUCCESS']);
+      expect(response.results[0].testCaseId).to.equal('0WRRZ0000000002');
+      expect(response.results[1].message).to.equal('Test suite has no Expected Actions column.');
+    });
+
+    it('patchTestCases sends the body as is', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({});
+      const changes = [
+        {
+          changeType: 'UPDATE' as const,
+          testCaseId: '0WRRZ0000000001',
+          testCase: { expectedActions: '["Cancel_Order"]', successCriteria: 'Says "done" & <confirms>' },
+        },
+      ];
+      expect(await new ConversationTester(connection).patchTestCases(suiteId, changes)).to.deep.equal({
+        results: [],
+      });
+      expect(request.firstCall.args).to.deep.equal([
+        'PATCH',
+        `/einstein/ai-testing/conversation-test-suites/${suiteId}/test-cases`,
+        { changes },
+        rawHeaders,
+      ]);
+    });
+
+    it('patchTestCases throws without calling the server when there are no changes', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+      const error = await expectError(new ConversationTester(connection).patchTestCases(suiteId, []));
+      expect(error.name).to.equal('NoTestCaseChangesError');
+      expect(request.called).to.equal(false);
+    });
+
+    it('deleteTestSuite returns the server status', async () => {
+      useMocks('lifecycle');
+      expect(await new ConversationTester(connection).deleteTestSuite(suiteId)).to.deep.equal({
+        status: 'SUCCESS',
+        statusMessage: `Test suite deleted successfully with Id: ${suiteId}`,
+      });
+    });
+
+    it('getRunHistory returns the runs', async () => {
+      useMocks('lifecycle');
+      const { runs } = await new ConversationTester(connection).getRunHistory({ agentId });
+      expect(runs.map((r) => r.runId)).to.deep.equal(['3A2RZ0000000002', '3A2RZ0000000001']);
+      expect(runs[0].createdByName).to.equal("O'Brien");
+      expect(runs[0].summary).to.include({ overallPassPercent: 100, acceptanceCriteriaPassPercent: 100 });
+      expect(runs[1].statusMessage).to.equal('Agent "v1" isn\'t active');
+    });
+
+    it('getRunHistory sends only the filters that are set', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({});
+      const tester = new ConversationTester(connection);
+      expect(await tester.getRunHistory({ agentId })).to.deep.equal({ runs: [] });
+      await tester.getRunHistory({ agentId, agentVersionId: '0X9RZ0000000001', testSuiteId: suiteId, limit: 5 });
+      expect(request.firstCall.args).to.deep.equal([
+        'GET',
+        `/einstein/ai-testing/run-history?agentId=${agentId}&testType=CONVERSATION_LEVEL`,
+        undefined,
+        rawHeaders,
+      ]);
+      expect(request.secondCall.args[1]).to.equal(
+        `/einstein/ai-testing/run-history?agentId=${agentId}&testType=CONVERSATION_LEVEL&agentVersionId=0X9RZ0000000001&testSuiteId=${suiteId}&limit=5`
+      );
+    });
+  });
 });
 
 describe('normalizeConversationTestResults', () => {

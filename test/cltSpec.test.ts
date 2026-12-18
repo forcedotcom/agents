@@ -190,6 +190,24 @@ describe('cltSpec', () => {
       validateCltSpec({ ...minimal(), evaluationMode: 'TEXT_VOICE' }, { target: 'saved' });
       expect(warnSpy.called).to.be.false;
     });
+
+    it('accepts a test case id', () => {
+      const spec = edited((s) => (firstCase(s).id = '0bHRZ0000000001'));
+      expect(() => validateCltSpec(spec, { target: 'saved' })).to.not.throw();
+    });
+
+    it('accepts a spec without an agent when agentOptional is set', () => {
+      const spec = edited((s) => delete s.subjectName);
+      expect(() => validateCltSpec(spec, { target: 'saved', agentOptional: true })).to.not.throw();
+    });
+
+    it('still checks the agent identity when agentOptional is set', () => {
+      const spec = edited((s) => {
+        delete s.subjectName;
+        s.subjectVersion = 'v2';
+      });
+      expect(() => validateCltSpec(spec, { target: 'saved', agentOptional: true })).to.throw(/subjectName/);
+    });
   });
 
   describe('validateCltSpec: warnings', () => {
@@ -374,6 +392,17 @@ describe('cltSpec', () => {
         title: 'neither subjectName nor project',
         spec: () => edited((s) => delete s.subjectName),
         error: 'cltAgentIdentity',
+      },
+      {
+        title: 'blank test case id',
+        spec: () => edited((s) => (firstCase(s).id = ' ')),
+        error: 'cltInvalidTestCaseId',
+      },
+      {
+        title: 'non-string test case id',
+        spec: () => edited((s) => (firstCase(s).id = 42)),
+        error: 'cltInvalidTestCaseId',
+        contains: '42',
       },
       {
         title: 'both subjectName and project',
@@ -789,6 +818,15 @@ describe('cltSpec', () => {
         conversationGoal: 'Return an item.',
         contextVariables: [{ variableName: '$Context.ChannelType', variableValue: 'Web' }],
         scorers: [{ name: 'task_resolution' }],
+      });
+    });
+
+    it('ignores a test case id', () => {
+      const spec = edited((s) => (firstCase(s).id = '0bHRZ0000000001'));
+      validateCltSpec(spec, { target: 'ephemeral' });
+      expect(cltSpecToEphemeralInput(spec, AGENT).testCases[0]).to.deep.equal({
+        number: 1,
+        conversationGoal: 'Return an item.',
       });
     });
 

@@ -93,7 +93,7 @@ const SPEC_FIELDS = [
   'simulation',
   'testCases',
 ];
-const TEST_CASE_FIELDS = ['conversationGoal', 'contextVariables', 'connections', 'scorers'];
+const TEST_CASE_FIELDS = ['id', 'conversationGoal', 'contextVariables', 'connections', 'scorers'];
 const TURN_LEVEL_FIELDS = ['inputs', 'utterance', 'conversationHistory'];
 const SCORER_FIELDS = ['name', 'expected'];
 const CONTEXT_VARIABLE_FIELDS = ['name', 'value'];
@@ -121,8 +121,13 @@ export const isCltSpec = (spec: unknown): spec is CltTestSpec =>
  * @param spec - The parsed YAML spec. On success it's narrowed to `CltTestSpec`.
  * @param ctx.target - `ephemeral` (run without saving) or `saved` (create-and-run). Only `ephemeral` has a
  * converter today; `saved` keeps the saved-suite limits for the command that will save suites.
+ * @param ctx.agentOptional - Allow a spec with neither `subjectName` nor `project`, for commands that change a
+ * saved suite's test cases and don't run them. A spec that sets either is still checked.
  */
-export const validateCltSpec: (spec: unknown, ctx: { target: CltRunTarget }) => asserts spec is CltTestSpec = (
+export const validateCltSpec: (
+  spec: unknown,
+  ctx: { target: CltRunTarget; agentOptional?: boolean }
+) => asserts spec is CltTestSpec = (
   spec,
   ctx
 ) => {
@@ -143,7 +148,7 @@ export const validateCltSpec: (spec: unknown, ctx: { target: CltRunTarget }) => 
   if (raw.subjectType !== undefined && raw.subjectType !== 'AGENT') {
     throw cltError('cltUnsupportedSubjectType', [display(raw.subjectType)]);
   }
-  validateAgentIdentity(raw);
+  validateAgentIdentity(raw, ctx.agentOptional ?? false);
   validateSuiteSettings(raw, ctx.target);
 
   if (raw.testCases !== undefined && !Array.isArray(raw.testCases)) {
@@ -184,10 +189,16 @@ export const cltSpecToEphemeralInput = (
 // Validation helpers
 // ---------------------------------------------------------------------------
 
-const validateAgentIdentity = (raw: Record<string, unknown>): void => {
+const validateAgentIdentity = (raw: Record<string, unknown>, agentOptional: boolean): void => {
   // A blank or non-string subjectName counts as set, so it isn't silently ignored next to `project`.
   const hasSubject = raw.subjectName !== undefined;
   const hasProject = raw.project !== undefined;
+  if (agentOptional && !hasSubject && !hasProject) {
+    if (raw.subjectVersion !== undefined) {
+      throw cltError('cltAgentIdentity');
+    }
+    return;
+  }
   if (hasSubject === hasProject || (hasSubject && !isNonBlankString(raw.subjectName))) {
     throw cltError('cltAgentIdentity');
   }
@@ -292,6 +303,9 @@ const validateTestCase = (testCase: unknown, caseNumber: number, target: CltRunT
   }
   rejectUnknownFields(testCase, TEST_CASE_FIELDS, `test case ${caseNumber}`);
 
+  if (testCase.id !== undefined && !isNonBlankString(testCase.id)) {
+    throw cltError('cltInvalidTestCaseId', [caseNumber, display(testCase.id)]);
+  }
   if (!isNonBlankString(testCase.conversationGoal)) {
     throw cltError('cltMissingConversationGoal', [caseNumber]);
   }
@@ -507,7 +521,7 @@ const simulationFields = (
 const normalizePersona = (persona: unknown): ConversationPersona => String(persona).trim().toUpperCase();
 
 /** Strips surrounding whitespace and a leading `$Context.`. Returns undefined for a blank name. */
-const bareContextVariableName = (name: unknown): string | undefined => {
+export const bareContextVariableName = (name: unknown): string | undefined => {
   if (!isNonBlankString(name)) {
     return undefined;
   }

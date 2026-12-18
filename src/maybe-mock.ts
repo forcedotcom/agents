@@ -149,13 +149,13 @@ export class MaybeMock {
    * Will either use mocked responses, or the real server response, as the library/APIs become more feature complete,
    * there will be fewer mocks and more real responses
    *
-   * @param {"GET" | "POST" | "DELETE"} method
+   * @param {"GET" | "POST" | "PATCH" | "DELETE"} method
    * @param {string} url
    * @param {unknown} body
    * @returns {Promise<T>}
    */
   public async request<T extends Body>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     body: unknown = {},
     headers: HttpHeaders = {}
@@ -179,19 +179,24 @@ export class MaybeMock {
 
     switch (method) {
       case 'GET':
+        // .requestGet() drops headers, so use .request() when there are any
+        if (Object.keys(headers).length > 0) {
+          return this.connection.request<T>({ method: 'GET', url, headers }, { retry: { maxRetries: 3 } });
+        }
         return this.connection.requestGet<T>(url, { retry: { maxRetries: 3 } });
       case 'POST':
+      case 'PATCH':
         if (!body) {
           throw SfError.create({
             name: 'InvalidBody',
-            message: 'POST requests must include a body',
+            message: `${method} requests must include a body`,
           });
         }
         if (isApiSalesforceUrl) {
           return requestWithEndpointFallback<T>(
             this.connection,
             {
-              method: 'POST',
+              method,
               url,
               headers,
               body: JSON.stringify(body),
@@ -201,7 +206,7 @@ export class MaybeMock {
         }
         return this.connection.request<T>(
           {
-            method: 'POST',
+            method,
             url,
             headers,
             body: JSON.stringify(body),

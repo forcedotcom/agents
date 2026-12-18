@@ -104,6 +104,20 @@ export {
   type ConversationTestResultsResponse,
   type ConversationTestCaseResult,
   type ConversationScorerOutcome,
+  type AiTestScope,
+  type AiTestSuiteSummary,
+  type AiTestSuiteListResponse,
+  type SavedConversationTestCase,
+  type SavedConversationTestSuiteScorer,
+  type ConversationTestCasesResponse,
+  type ConversationTestCaseChangeFields,
+  type ConversationTestCaseChange,
+  type ConversationTestCaseChangeResult,
+  type PatchConversationTestCasesResponse,
+  type DeleteTestSuiteResponse,
+  type RunHistoryQuery,
+  type RunHistoryItem,
+  type RunHistoryResponse,
 
   // Agentforce Studio Testing Types
   type AgentforceStudioTestStartResponse,
@@ -190,6 +204,13 @@ export {
   cltSpecToEphemeralInput,
 } from './cltSpec';
 export {
+  type CltIgnoredScorer,
+  type CltSuiteChange,
+  type CltSuiteDiff,
+  savedSuiteToCltSpec,
+  diffCltSpecWithSavedSuite,
+} from './cltSuite';
+export {
   AgentTest,
   AgentTestCreateLifecycleStages,
   validateNgtSpec,
@@ -263,11 +284,7 @@ export {
   type ExpressContextRetrieverDetail,
 } from './expressContextTypes';
 export { ApiCatalog } from './apiCatalog';
-export {
-  McpAgentScript,
-  type McpAgentScriptActionOutput,
-  type McpAgentScriptActionsOutput,
-} from './mcpAgentScript';
+export { McpAgentScript, type McpAgentScriptActionOutput, type McpAgentScriptActionsOutput } from './mcpAgentScript';
 export {
   type McpServerType,
   type McpAuthType,

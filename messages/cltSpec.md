@@ -70,6 +70,10 @@ Conversation-level test spec must define at least one test case under `testCases
 
 Conversation-level test spec has %s test cases, more than the %s that Core allowed when this CLI was released. Sending it anyway; if Core rejects it, split the cases across several specs.
 
+# cltInvalidTestCaseId
+
+Conversation-level test case %s has an invalid `id` (%s). Use the id that "agent test conversation retrieve" wrote, or remove it to add the test case as a new one.
+
 # cltMissingConversationGoal
 
 Conversation-level test case %s must define a non-blank `conversationGoal:`.

@@ -19,9 +19,17 @@ import { MaybeMock } from './maybe-mock';
 import { CtxLogger } from './ctxLogger';
 import { decodeHtmlEntities } from './utils';
 import type {
+  AiTestSuiteListResponse,
+  AiTestSuiteSummary,
   ConversationScorerOutcome,
+  ConversationTestCaseChange,
+  ConversationTestCasesResponse,
   ConversationTestResultsResponse,
+  DeleteTestSuiteResponse,
   EphemeralConversationTestInput,
+  PatchConversationTestCasesResponse,
+  RunHistoryQuery,
+  RunHistoryResponse,
 } from './types';
 
 Messages.importMessagesDirectory(__dirname);
@@ -38,6 +46,12 @@ const getLogger = (): CtxLogger => {
 const BASE_URL = '/einstein/ai-testing';
 
 /**
+ * Connect HTML-encodes output strings by default (`"` comes back as `&quot;`). This header turns that off, so a
+ * test case read with GET can be sent back with PATCH unchanged.
+ */
+const RAW_OUTPUT_HEADERS = { 'X-Chatter-Entity-Encoding': 'false' };
+
+/**
  * A client for conversation-level tests (Testing Center). Build the request body with
  * `cltSpecToEphemeralInput`.
  *
@@ -46,6 +60,11 @@ const BASE_URL = '/einstein/ai-testing';
  * Run without saving (synchronous):
  *
  * `const results = await new ConversationTester(connection).runEphemeral(cltSpecToEphemeralInput(spec, agent));`
+ *
+ * Edit a saved suite's test cases:
+ *
+ * `const { testCases } = await tester.getTestCases(suiteId);`
+ * `await tester.patchTestCases(suiteId, [{ changeType: 'UPDATE', testCaseId, testCase: { expectedActions: '["Cancel_Order"]' } }]);`
  */
 export class ConversationTester {
   private maybeMock: MaybeMock;
@@ -78,6 +97,78 @@ export class ConversationTester {
     }
 
     return normalizeConversationTestResults({ ...response, testCases });
+  }
+
+  /**
+   * Lists an agent's saved conversation-level test suites. An unknown agent returns an empty list, not an error.
+   *
+   * @param agentId - A `BotDefinition` (0Xx) or `AiAuthoringBundleDefinition` (1bY) ID; suites saved under either are returned.
+   */
+  public async listTestSuites(agentId: string): Promise<AiTestSuiteSummary[]> {
+    const url = `${BASE_URL}/agents/${encodeURIComponent(agentId)}/test-suites?testType=CONVERSATION_LEVEL`;
+    const response = await this.maybeMock.request<AiTestSuiteListResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS);
+    return response?.testSuites ?? [];
+  }
+
+  /**
+   * Gets a saved conversation-level suite's test cases and scorers. The server's error (for example, the suite
+   * isn't found or isn't conversation-level) is thrown as is.
+   *
+   * Asks the server for raw strings, so the values can be sent back with `patchTestCases` unchanged.
+   */
+  public async getTestCases(testSuiteId: string): Promise<ConversationTestCasesResponse> {
+    const url = `${BASE_URL}/conversation-test-suites/${encodeURIComponent(testSuiteId)}/test-cases`;
+    const response = await this.maybeMock.request<ConversationTestCasesResponse>(
+      'GET',
+      url,
+      undefined,
+      RAW_OUTPUT_HEADERS
+    );
+    return {
+      ...response,
+      testSuiteId: response?.testSuiteId ?? testSuiteId,
+      testCases: response?.testCases ?? [],
+    };
+  }
+
+  /**
+   * Adds, updates and deletes a saved suite's test cases in one request. A validation error rejects the whole
+   * request; after that, a change that fails is returned with `status: "FAILED"` and the rest are still applied.
+   *
+   * @returns One result per change, in request order.
+   */
+  public async patchTestCases(
+    testSuiteId: string,
+    changes: ConversationTestCaseChange[]
+  ): Promise<PatchConversationTestCasesResponse> {
+    if (changes.length === 0) {
+      throw messages.createError('noTestCaseChanges');
+    }
+    const url = `${BASE_URL}/conversation-test-suites/${encodeURIComponent(testSuiteId)}/test-cases`;
+    const response = await this.maybeMock.request<PatchConversationTestCasesResponse>(
+      'PATCH',
+      url,
+      { changes },
+      RAW_OUTPUT_HEADERS
+    );
+    return { ...response, results: response?.results ?? [] };
+  }
+
+  /** Deletes a saved test suite. The server doesn't check the suite's test type. */
+  public async deleteTestSuite(testSuiteId: string): Promise<DeleteTestSuiteResponse> {
+    const url = `${BASE_URL}/test-suites/${encodeURIComponent(testSuiteId)}`;
+    return this.maybeMock.request<DeleteTestSuiteResponse>('DELETE', url);
+  }
+
+  /** Lists an agent's recent conversation-level runs, newest first (20 at most). */
+  public async getRunHistory(query: RunHistoryQuery): Promise<RunHistoryResponse> {
+    const params = new URLSearchParams({ agentId: query.agentId, testType: 'CONVERSATION_LEVEL' });
+    if (query.agentVersionId) params.set('agentVersionId', query.agentVersionId);
+    if (query.testSuiteId) params.set('testSuiteId', query.testSuiteId);
+    if (query.limit !== undefined) params.set('limit', String(query.limit));
+    const url = `${BASE_URL}/run-history?${params.toString()}`;
+    const response = await this.maybeMock.request<RunHistoryResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS);
+    return { ...response, runs: response?.runs ?? [] };
   }
 }
 
