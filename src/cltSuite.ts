@@ -24,24 +24,11 @@ import type {
   ConversationTestCasesResponse,
   SavedConversationTestCase,
 } from './types';
-import { CltScorerCatalog, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
+import { CltScorerCatalog, EXPECTED_VALUE_FIELDS, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
 import { bareContextVariableName } from './cltSpec';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSuite');
-
-/**
- * Saved-suite columns that hold a scorer's per-test-case `expected` value. A saved suite has its scorers
- * at the suite level; only these three keep an expected value on each test case that the API reads and writes.
- */
-const EXPECTED_VALUE_FIELDS = {
-  // eslint-disable-next-line camelcase
-  acceptance_criteria: 'successCriteria',
-  // eslint-disable-next-line camelcase
-  topic_sequence_match: 'expectedSubagents',
-  // eslint-disable-next-line camelcase
-  action_sequence_match: 'expectedActions',
-} as const satisfies Partial<Record<KnownCltScorerName, keyof SavedConversationTestCase>>;
 
 type ExpectedValueScorer = keyof typeof EXPECTED_VALUE_FIELDS;
 type ExpectedValueField = (typeof EXPECTED_VALUE_FIELDS)[ExpectedValueScorer];

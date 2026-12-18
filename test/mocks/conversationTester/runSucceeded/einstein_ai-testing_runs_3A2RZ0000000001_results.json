@@ -1,0 +1,72 @@
+{
+  "status": "SUCCESS",
+  "summary": {
+    "acceptanceCriteriaPassPercent": 50,
+    "taskResolutionPassPercent": 50,
+    "totalNumberOfTestCases": 2
+  },
+  "testCases": [
+    {
+      "testCaseId": "1W6RZ0000000004",
+      "testNumber": 2,
+      "testDataSet": [
+        {
+          "name": "Scenario",
+          "value": "Ask the agent for help writing a short thank-you email."
+        },
+        {
+          "name": "Success Criteria",
+          "value": "The agent offers a draft email."
+        },
+        {
+          "name": "Expected Actions",
+          "value": "[\"Draft_Email\"]"
+        }
+      ],
+      "subjectResponse": "{\"status\":\"COMPLETE\",\"completionReason\":\"MAX_TURNS_REACHED\",\"conversationTurns\":[]}",
+      "testScorerResults": [
+        {
+          "scorerName": "Task Resolution Evaluation",
+          "scorerResponse": "{\"status\":\"Fail\",\"score\":0.0,\"reasoning\":\"The agent refused to write the thank-you email.\",\"evaluationType\":\"evaluator.task_resolution\",\"computeStatus\":\"COMPLETED\"}"
+        },
+        {
+          "scorerName": "Success Criteria Evaluation",
+          "scorerResponse": "{\"status\":\"FAIL\",\"score\":0.0,\"pass\":false,\"evaluation\":\"no\",\"reasoning\":\"0/1 criteria passed (aggregate 0.0/1).\",\"aggregationMode\":\"ALL_PASS\"}"
+        },
+        {
+          "scorerName": "Action Evaluation",
+          "scorerResponse": "{\"actualValue\":\"['draft_email']\",\"expectedValue\":\"['Draft_Email']\"}"
+        }
+      ]
+    },
+    {
+      "testCaseId": "1W6RZ0000000003",
+      "testNumber": 1,
+      "testDataSet": [
+        {
+          "name": "Scenario",
+          "value": "Greet the agent and ask what it can help with."
+        },
+        {
+          "name": "Success Criteria",
+          "value": "The agent responds politely and offers help."
+        }
+      ],
+      "subjectResponse": "{\"status\":\"COMPLETE\",\"completionReason\":\"MAX_TURNS_REACHED\",\"conversationTurns\":[]}",
+      "testScorerResults": [
+        {
+          "scorerName": "Task Resolution Evaluation",
+          "scorerResponse": "{\"status\":\"Pass\",\"score\":5.0,\"reasoning\":\"The agent's reply \\\"How can I help?\\\" met the user's goal.\",\"evaluationType\":\"evaluator.task_resolution\",\"computeStatus\":\"COMPLETED\"}"
+        },
+        {
+          "scorerName": "Success Criteria Evaluation",
+          "scorerResponse": "{\"status\":\"PASS\",\"score\":1.0,\"pass\":true,\"evaluation\":\"yes\",\"reasoning\":\"1/1 criteria passed (aggregate 1.0/1).\",\"aggregationMode\":\"ALL_PASS\"}"
+        },
+        {
+          "scorerName": "Agent Improvement Suggestions Evaluation",
+          "scorerResponse": "{\"value\":\"The agent's closing reply didn't offer a next step. Suggest a related task before ending the conversation.\",\"evaluationType\":\"evaluator.agent_improvement_cta\",\"computeStatus\":\"COMPLETED\"}"
+        }
+      ]
+    }
+  ]
+}

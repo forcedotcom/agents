@@ -1,0 +1,29 @@
+{
+  "status": "IN_PROGRESS",
+  "testCases": [
+    {
+      "testCaseId": "1W6RZ0000000001",
+      "testNumber": 1,
+      "testScorerResults": [
+        {
+          "scorerName": "Task Resolution Evaluation"
+        },
+        {
+          "scorerName": "Success Criteria Evaluation"
+        }
+      ]
+    },
+    {
+      "testCaseId": "1W6RZ0000000002",
+      "testNumber": 2,
+      "testScorerResults": [
+        {
+          "scorerName": "Task Resolution Evaluation"
+        },
+        {
+          "scorerName": "Success Criteria Evaluation"
+        }
+      ]
+    }
+  ]
+}

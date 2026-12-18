@@ -16,12 +16,19 @@
 
 import { Lifecycle, Messages, SfError } from '@salesforce/core';
 import type {
+  CltGenerateOptions,
+  CltSimulation,
   CltTestCase,
+  CltTestCaseScorer,
   CltTestSpec,
   ConversationAgentTarget,
+  CreateAndRunConversationTestSuiteInput,
+  GenerateConversationTestSuiteInput,
+  SavedConversationTestCaseInput,
   ConversationPersona,
   ConversationPreviewConfig,
   ConversationTestCaseInput,
+  ConversationTestScorerInput,
   EphemeralConversationTestInput,
 } from './types';
 import {
@@ -30,6 +37,7 @@ import {
   cltScorersFor,
   type KnownCltScorerName,
   cltScorerApiName,
+  isCltScorerName,
 } from './cltScorerCatalog';
 import { CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
 
@@ -69,11 +77,17 @@ const PERSONA_LABELS = Object.entries(CltPersonaCatalog)
 export const CLT_MAX_TURNS: Readonly<Record<CltRunTarget, number>> = { ephemeral: 30, saved: 100 };
 
 /**
- * Most test cases in one spec. Core's saved-suite limit (`getMaxConversationGoalsPerSuite`) is 250. A run
- * without saving allows 10, or 250 with the org's devagentenhancement gate; the CLI can't read the gate, so
- * that lower limit is left to the server. More cases than this get a warning.
+ * Test cases in one spec before a warning. The org's `MaxConversationTestCases` (default 250) caps generated
+ * suites and metadata deploys of saved suites. A run without saving allows 10, or 250 with the org's
+ * devagentenhancement gate; the CLI can't read either, so those limits are left to the server.
  */
 export const CLT_MAX_TEST_CASES = 250;
+
+/**
+ * Most test cases create-and-run saves: the worksheet row limit (`MAX_ROW_LIMIT`). 1001 cases fail with a
+ * 500 and no message after more than a minute, so more than this is a spec error.
+ */
+export const CLT_MAX_SAVED_TEST_CASES = 1000;
 
 /** Evaluation modes Core accepts in 264. Other values get a warning. */
 const EVALUATION_MODES = ['TEXT', 'TEXT_VOICE'];
@@ -112,25 +126,32 @@ export const isCltSpec = (spec: unknown): spec is CltTestSpec =>
  * Strict about the spec's structure and non-strict about values Core owns, as `validateNgtSpec` is:
  * - Errors (thrown, first failure wins): unknown fields, so a typo can't be silently dropped; wrong
  * YAML shapes and types; missing required values; a missing `expected` on a known scorer that needs
- * one; and `agent_handoff_match`, which Core accepts but scores wrongly.
+ * one; a scorer the target accepts but scores wrongly (`agent_handoff_match` without saving); a scorer
+ * missing the scorer it depends on (`agent_improvement_cta`); and, for `saved`, more than
+ * `CLT_MAX_SAVED_TEST_CASES` test cases or an `expected` on a custom scorer.
  * - Warnings (lifecycle `emitWarning`): values Core may change between releases. These are unknown
- * scorers, scorers not supported for this target, unknown `persona` or `evaluationMode` values, `maxTurns`
- * over the target's limit, and more than `CLT_MAX_TEST_CASES` test cases. The spec is sent as written
- * and Core decides; its error comes back through `ConversationTestRejected`.
+ * scorers without saving, scorers not supported for this target, unknown `persona` or `evaluationMode`
+ * values, `maxTurns` over the target's limit, and more than `CLT_MAX_TEST_CASES` test cases. The spec is sent
+ * as written and Core decides; its error comes back through `ConversationTestRejected`.
+ *
+ * In a saved suite, a scorer name the CLI doesn't know is a custom scorer (its API name), checked by Core.
+ *
+ * `agent_handoff_match` in a saved suite is an error unless `allowHandoff` is set. Create-and-run saves the
+ * expected agent, but GET test-cases doesn't return it and PATCH test-cases has no field for it (W-25303097), so
+ * only a command that creates a suite can use it. Commands that change a saved suite's test cases keep the default.
  *
  * @param spec - The parsed YAML spec. On success it's narrowed to `CltTestSpec`.
- * @param ctx.target - `ephemeral` (run without saving) or `saved` (create-and-run). Only `ephemeral` has a
- * converter today; `saved` keeps the saved-suite limits for the command that will save suites.
+ * @param ctx.target - `ephemeral` (run without saving, `cltSpecToEphemeralInput`) or `saved` (create-and-run,
+ * `cltSpecToCreateAndRunInput`, and PATCH test-cases).
  * @param ctx.agentOptional - Allow a spec with neither `subjectName` nor `project`, for commands that change a
  * saved suite's test cases and don't run them. A spec that sets either is still checked.
+ * @param ctx.allowHandoff - Allow `agent_handoff_match` in a saved suite, for commands that create one
+ * (create-and-run). Ignored without saving, where it's always an error.
  */
 export const validateCltSpec: (
   spec: unknown,
-  ctx: { target: CltRunTarget; agentOptional?: boolean }
-) => asserts spec is CltTestSpec = (
-  spec,
-  ctx
-) => {
+  ctx: { target: CltRunTarget; agentOptional?: boolean; allowHandoff?: boolean }
+) => asserts spec is CltTestSpec = (spec, ctx) => {
   const raw = spec;
   if (!isRecord(raw)) {
     throw cltError('cltSpecNotObject');
@@ -157,10 +178,17 @@ export const validateCltSpec: (
   if (!Array.isArray(raw.testCases) || raw.testCases.length === 0) {
     throw cltError('cltMissingTestCases');
   }
-  if (raw.testCases.length > CLT_MAX_TEST_CASES) {
-    cltWarning('cltTooManyTestCases', [raw.testCases.length, CLT_MAX_TEST_CASES]);
+  if (ctx.target === 'saved' && raw.testCases.length > CLT_MAX_SAVED_TEST_CASES) {
+    throw cltError('cltTooManySavedTestCases', [raw.testCases.length, CLT_MAX_SAVED_TEST_CASES]);
   }
-  raw.testCases.forEach((testCase: unknown, tcIdx) => validateTestCase(testCase, tcIdx + 1, ctx.target));
+  if (raw.testCases.length > CLT_MAX_TEST_CASES) {
+    if (ctx.target === 'saved') {
+      cltWarning('cltLargeSavedSuite', [raw.testCases.length, CLT_MAX_TEST_CASES, CLT_MAX_TEST_CASES]);
+    } else {
+      cltWarning('cltTooManyTestCases', [raw.testCases.length, CLT_MAX_TEST_CASES]);
+    }
+  }
+  raw.testCases.forEach((testCase: unknown, tcIdx) => validateTestCase(testCase, tcIdx + 1, ctx));
 };
 
 /**
@@ -182,8 +210,137 @@ export const cltSpecToEphemeralInput = (
   testCases: spec.testCases.map((testCase, idx) => toTestCaseInput(testCase, idx)),
   ...(spec.persona ? { persona: cltPersonaApiName(spec.persona) ?? normalizePersona(spec.persona) } : {}),
   ...(spec.maxTurns !== undefined ? { maxTurns: spec.maxTurns } : {}),
-  ...simulationFields(spec),
+  ...simulationFields(spec.simulation),
 });
+
+/**
+ * Convert a validated CLT spec to the `conversation-test-suites/create-and-run` body (save a suite, and run it
+ * unless `forceRun` is false).
+ *
+ * Must be called after `validateCltSpec` with `target: 'saved'`. Differences from `cltSpecToEphemeralInput`:
+ * - `maxTurns` is copied onto every test case (Core requires the same value on all of them).
+ * - Context variable names are sent without `$Context.`, as Core stores them.
+ * - A scorer the CLI doesn't know is sent as a custom scorer (`scorerType: 'Custom'`).
+ * - The expected value of `topic_sequence_match`, `action_sequence_match` and `agent_handoff_match` is sent as a
+ * JSON list string (`pft_checks` → `["pft_checks"]`), as the UI saves it.
+ * - Test case `id`s (from a retrieved spec) aren't sent; a warning says so once.
+ *
+ * @param spec - The validated spec.
+ * @param agent - As for `cltSpecToEphemeralInput`.
+ * @param options.forceRun - `false` saves the suite without starting a run. Omitted: Core starts the run.
+ */
+export const cltSpecToCreateAndRunInput = (
+  spec: CltTestSpec,
+  agent?: { agentId: string; agentVersionId: string },
+  options: { forceRun?: boolean } = {}
+): CreateAndRunConversationTestSuiteInput => {
+  if (spec.testCases.some((testCase) => testCase.id !== undefined)) {
+    cltWarning('cltTestCaseIdsIgnored');
+  }
+  return {
+    name: spec.name,
+    ...(spec.description !== undefined ? { description: spec.description } : {}),
+    ...agentTarget(spec, agent),
+    testCases: spec.testCases.map((testCase) => toSavedTestCaseInput(testCase, spec.maxTurns)),
+    ...(spec.persona ? { persona: cltPersonaApiName(spec.persona) ?? normalizePersona(spec.persona) } : {}),
+    ...(spec.evaluationMode !== undefined ? { evaluationMode: spec.evaluationMode } : {}),
+    ...simulationFields(spec.simulation),
+    ...(options.forceRun !== undefined ? { forceRun: options.forceRun } : {}),
+  };
+};
+
+/**
+ * Check the options for `conversation-test-suites/generate-and-run` (AI writes the test cases, then the suite is
+ * saved and run) and build its body. Checks follow `validateCltSpec` for a saved suite:
+ * - Errors (thrown): a blank `name`; `numberOfTestCases` that isn't a whole number over 0; not exactly one of
+ * `agent` or `project`; `agent_handoff_match` (it needs an expected agent per test case, so Core rejects it);
+ * `agent_improvement_cta` without `task_resolution` or `acceptance_criteria`; a blank scorer or context variable
+ * name; a bad `simulation`.
+ * - Warnings: an unknown `persona` or `evaluationMode`. The value is sent as written and Core decides.
+ *
+ * A scorer name the CLI doesn't know is sent as written, as a custom scorer. The org's `MaxConversationTestCases`
+ * (default 250) is left to Core.
+ */
+export const cltGenerateInput = (options: CltGenerateOptions): GenerateConversationTestSuiteInput => {
+  const { agentTarget: target, scorers, contextVariables } = checkGenerateOptions(options);
+  return {
+    name: options.name,
+    numberOfTestCases: options.numberOfTestCases,
+    ...target,
+    ...(options.description !== undefined ? { description: options.description } : {}),
+    ...(options.customInstructions !== undefined ? { customInstructions: options.customInstructions } : {}),
+    ...(options.language !== undefined ? { language: options.language } : {}),
+    ...(scorers?.length ? { scorers } : {}),
+    ...(options.persona ? { persona: cltPersonaApiName(options.persona) ?? normalizePersona(options.persona) } : {}),
+    ...(options.evaluationMode !== undefined ? { evaluationMode: options.evaluationMode } : {}),
+    ...(options.subagents?.length ? { subagents: options.subagents } : {}),
+    ...(contextVariables?.length ? { contextVariables } : {}),
+    ...simulationFields(options.simulation),
+    ...(options.forceRun !== undefined ? { forceRun: options.forceRun } : {}),
+  };
+};
+
+/** The checks `cltGenerateInput` makes, returning the values it had to normalize on the way. */
+const checkGenerateOptions = (
+  options: CltGenerateOptions
+): {
+  agentTarget: ConversationAgentTarget;
+  scorers?: string[];
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+} => {
+  if (!isNonBlankString(options.name)) {
+    throw cltError('cltGenerateMissingName');
+  }
+  const count = options.numberOfTestCases;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+    throw cltError('cltGenerateInvalidCount', [display(count)]);
+  }
+  const { agent, project } = options;
+  if ((agent === undefined) === (project === undefined)) {
+    throw cltError('cltGenerateAgentIdentity');
+  }
+  const scorers = options.scorers?.map((name) => generateScorerName(name));
+  if (scorers) {
+    checkScorerDependencies(new Set(scorers.filter(isKnownScorer)), (apiName, needs) =>
+      cltError('cltGenerateMissingDependency', [apiName, needs])
+    );
+  }
+  if (options.persona !== undefined && cltPersonaApiName(options.persona) === undefined) {
+    cltWarning('cltGenerateUnknownPersona', [display(options.persona), PERSONA_LABELS]);
+  }
+  if (options.evaluationMode !== undefined && !EVALUATION_MODES.includes(options.evaluationMode)) {
+    cltWarning('cltGenerateUnknownEvaluationMode', [display(options.evaluationMode), EVALUATION_MODES.join(', ')]);
+  }
+  if (options.simulation !== undefined) {
+    validateSimulation(options.simulation);
+  }
+  const contextVariables = options.contextVariables?.map((cv) => {
+    const variableName = bareContextVariableName(cv.name);
+    if (variableName === undefined) {
+      throw cltError('cltGenerateContextVariableMissingName');
+    }
+    return { variableName, variableValue: cv.value };
+  });
+  return {
+    agentTarget: project
+      ? { projectId: project.projectId, projectVersionId: project.projectVersionId }
+      : { agentId: agent!.agentId, agentVersionId: agent!.agentVersionId },
+    scorers,
+    contextVariables,
+  };
+};
+
+/** A generate-and-run scorer by API key (alias `success_criteria` → `acceptance_criteria`), or as written. */
+const generateScorerName = (name: string): string => {
+  if (!isNonBlankString(name)) {
+    throw cltError('cltGenerateScorerMissingName');
+  }
+  const apiName = cltScorerApiName(name.trim());
+  if (apiName === 'agent_handoff_match') {
+    throw cltError('cltGenerateHandoff', [name]);
+  }
+  return apiName ?? name.trim();
+};
 
 // ---------------------------------------------------------------------------
 // Validation helpers
@@ -293,7 +450,10 @@ const validateSimulation = (simulation: unknown): void => {
   });
 };
 
-const validateTestCase = (testCase: unknown, caseNumber: number, target: CltRunTarget): void => {
+/** What a test case is checked against: the run target, and whether `agent_handoff_match` is allowed when saving. */
+type ScorerContext = { target: CltRunTarget; allowHandoff?: boolean };
+
+const validateTestCase = (testCase: unknown, caseNumber: number, ctx: ScorerContext): void => {
   if (!isRecord(testCase)) {
     throw shapeError(`test case ${caseNumber}`, 'a mapping', testCase, '- conversationGoal: Return an item.');
   }
@@ -311,7 +471,7 @@ const validateTestCase = (testCase: unknown, caseNumber: number, target: CltRunT
   }
   validateContextVariables(testCase.contextVariables, caseNumber);
   validateConnections(testCase.connections, caseNumber);
-  validateScorers(testCase.scorers, caseNumber, target);
+  validateScorers(testCase.scorers, caseNumber, ctx);
 };
 
 const validateContextVariables = (contextVariables: unknown, caseNumber: number): void => {
@@ -363,7 +523,7 @@ const validateConnections = (connections: unknown, caseNumber: number): void => 
   }
 };
 
-const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTarget): void => {
+const validateScorers = (scorers: unknown, caseNumber: number, { target, allowHandoff }: ScorerContext): void => {
   // Omitted or empty: Core scores with task_resolution.
   if (scorers === undefined) {
     return;
@@ -371,6 +531,7 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
   if (!Array.isArray(scorers)) {
     throw shapeError(`\`scorers\` in test case ${caseNumber}`, 'a list', scorers, '- name: task_resolution');
   }
+  const known = new Set<KnownCltScorerName>();
   scorers.forEach((scorer: unknown, idx) => {
     const where = `scorer ${idx + 1} in test case ${caseNumber}`;
     if (!isRecord(scorer)) {
@@ -385,6 +546,13 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
       throw cltError('cltScorerExpectedNotString', [display(name), caseNumber, display(scorer.expected)]);
     }
     const apiName = cltScorerApiName(name);
+    if (apiName === undefined && target === 'saved') {
+      // A custom scorer: Core checks that it exists and is published, and rejects an expected value.
+      if (scorer.expected !== undefined) {
+        throw cltError('cltCustomScorerExpected', [name, caseNumber]);
+      }
+      return;
+    }
     if (apiName === undefined) {
       cltWarning('cltUnknownScorer', [
         display(name),
@@ -399,6 +567,17 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
     if (entry.targets.length === 0) {
       throw cltError('cltScorerNotAvailable', [name, caseNumber, entry.uiLabel]);
     }
+    if (entry.rejectedTargets?.includes(target)) {
+      throw cltError('cltScorerRejectedTarget', [
+        name,
+        caseNumber,
+        TARGET_PHRASES[target],
+        entry.targets.map((t) => TARGET_PHRASES[t]).join(' or '),
+      ]);
+    }
+    if (apiName === 'agent_handoff_match' && target === 'saved' && !allowHandoff) {
+      throw cltError('cltHandoffCreateOnly', [name, caseNumber]);
+    }
     if (!entry.targets.includes(target)) {
       cltWarning('cltScorerWrongTarget', [
         name,
@@ -410,8 +589,27 @@ const validateScorers = (scorers: unknown, caseNumber: number, target: CltRunTar
     if (entry.needsExpected && !isNonBlankString(scorer.expected)) {
       throw cltError('cltScorerMissingExpected', [name, caseNumber]);
     }
+    known.add(apiName);
+  });
+  checkScorerDependencies(known, (apiName, needs) =>
+    cltError('cltScorerMissingDependency', [apiName, caseNumber, needs])
+  );
+};
+
+/** Throws `toError` for the first scorer missing every scorer in its `requiresOneOf`. */
+const checkScorerDependencies = (
+  known: ReadonlySet<KnownCltScorerName>,
+  toError: (apiName: KnownCltScorerName, needs: string) => SfError
+): void => {
+  known.forEach((apiName) => {
+    const requiresOneOf = CltScorerCatalog[apiName].requiresOneOf;
+    if (requiresOneOf && !requiresOneOf.some((dependency) => known.has(dependency))) {
+      throw toError(apiName, requiresOneOf.join(' or '));
+    }
   });
 };
+
+const isKnownScorer = (name: string): name is KnownCltScorerName => isCltScorerName(name);
 
 const rejectUnknownFields = (value: Record<string, unknown>, allowed: string[], where: string): void => {
   const unknownField = Object.keys(value).find((key) => !allowed.includes(key));
@@ -481,24 +679,94 @@ const toTestCaseInput = (testCase: CltTestCase, idx: number): ConversationTestCa
         // written, with `expected`, so Core decides.
         scorers: testCase.scorers.map((scorer) => {
           const apiName = cltScorerApiName(scorer.name);
-          return {
-            name: apiName ?? scorer.name,
-            ...(scorer.expected !== undefined && (apiName === undefined || CltScorerCatalog[apiName].needsExpected)
-              ? { expectedValue: scorer.expected }
-              : {}),
-          };
+          return apiName ? toKnownScorerInput(apiName, scorer) : withExpected({ name: scorer.name }, scorer);
         }),
       }
     : {}),
 });
 
+const toSavedTestCaseInput = (testCase: CltTestCase, maxTurns: number | undefined): SavedConversationTestCaseInput => ({
+  conversationGoal: testCase.conversationGoal,
+  ...(maxTurns !== undefined ? { maxTurns } : {}),
+  ...(testCase.contextVariables?.length
+    ? {
+        contextVariables: testCase.contextVariables.map((cv) => ({
+          variableName: bareContextVariableName(cv.name) ?? cv.name.trim(),
+          variableValue: cv.value,
+        })),
+      }
+    : {}),
+  ...(testCase.connections
+    ? { connections: { surfaceConfig: { surfaceType: testCase.connections.surfaceType } } }
+    : {}),
+  ...(testCase.scorers?.length
+    ? {
+        // `validateCltSpec` rejects `expected` on a custom scorer, so none is sent.
+        scorers: testCase.scorers.map((scorer) => {
+          const apiName = cltScorerApiName(scorer.name);
+          return apiName ? toSavedScorerInput(apiName, scorer) : { name: scorer.name, scorerType: 'Custom' };
+        }),
+      }
+    : {}),
+});
+
+const toKnownScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput =>
+  CltScorerCatalog[apiName].needsExpected ? withExpected({ name: apiName }, scorer) : { name: apiName };
+
+/**
+ * Scorers whose expected value is a list of names. Core needs it as a JSON list string, `["Sales_Agent"]`, as the
+ * UI saves it. A bare `Sales_Agent` for `agent_handoff_match` fails the whole run with SVC001 (live, Dec 18).
+ */
+const LIST_EXPECTED_SCORERS: ReadonlySet<KnownCltScorerName> = new Set([
+  'topic_sequence_match',
+  'action_sequence_match',
+  'agent_handoff_match',
+]);
+
+const toSavedScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput => {
+  const input = toKnownScorerInput(apiName, scorer);
+  return input.expectedValue !== undefined && LIST_EXPECTED_SCORERS.has(apiName)
+    ? { ...input, expectedValue: toExpectedList(input.expectedValue) }
+    : input;
+};
+
+/**
+ * An expected value as a JSON list string. Accepts a JSON list (`["a","b"]`), a bracketed list with single quotes
+ * or none (`['a', 'b']`, `[a, b]`), or comma-separated names (`a, b`); one name becomes a one-item list.
+ */
+const toExpectedList = (value: string): string => {
+  const trimmed = value.trim();
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+      return JSON.stringify(parsed.map((item: string) => item.trim()).filter((item) => item.length > 0));
+    }
+  } catch {
+    // Not JSON: parsed below.
+  }
+  const inner = trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+  const names = inner
+    .split(',')
+    .map((item) =>
+      item
+        .trim()
+        .replace(/^(['"])(.*)\1$/, '$2')
+        .trim()
+    )
+    .filter((item) => item.length > 0);
+  return JSON.stringify(names);
+};
+
+const withExpected = (input: ConversationTestScorerInput, scorer: CltTestCaseScorer): ConversationTestScorerInput =>
+  scorer.expected !== undefined ? { ...input, expectedValue: scorer.expected } : input;
+
 const simulationFields = (
-  spec: CltTestSpec
+  simulation: CltSimulation | undefined
 ): { enableSimulationMode?: boolean; previewConfig?: ConversationPreviewConfig } => {
-  if (!spec.simulation) {
+  if (!simulation) {
     return {};
   }
-  const { enabled, excludedActions } = spec.simulation;
+  const { enabled, excludedActions } = simulation;
   return {
     ...(enabled !== undefined ? { enableSimulationMode: enabled } : {}),
     ...(excludedActions?.length
