@@ -1,3 +1,12 @@
+# [2.9.0](https://github.com/forcedotcom/agents/compare/2.8.0...2.9.0) (2026-12-18)
+
+
+### Features
+
+* CLT suite lifecycle - list, get/patch test cases, delete, run history @W-24861402@ ([#424](https://github.com/forcedotcom/agents/issues/424)) ([a004f47](https://github.com/forcedotcom/agents/commit/a004f470fb1b29275239fbf1f942970113195339))
+
+
+
 # [2.8.0](https://github.com/forcedotcom/agents/compare/2.7.3...2.8.0) (2026-12-16)
 
 
