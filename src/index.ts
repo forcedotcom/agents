@@ -183,17 +183,7 @@ export {
   CONVERSATION_RUN_POLLING_EVENT,
   normalizeConversationTestResults,
   parseConversationScorerResponse,
-  classifyRunError,
 } from './conversationTester';
-export {
-  type CltRunSummary,
-  type CltScorerOutcome,
-  type CltScorerSummary,
-  type CltScorerVerdict,
-  type CltTestCaseOutcome,
-  type CltTestCaseSummary,
-  summarizeConversationRunResults,
-} from './cltRunSummary';
 export { createAgentTester, type CreateAgentTesterOptions, type CreateAgentTesterResult } from './agentTesterFactory';
 export {
   type NgtScorerName,
@@ -214,6 +204,7 @@ export {
   cltScorerForResultLabel,
   EXPECTED_VALUE_FIELDS,
   type CltRunTarget,
+  type CltSuiteOperation,
 } from './cltScorerCatalog';
 export { type KnownCltPersona, type CltPersonaEntry, CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
 export {

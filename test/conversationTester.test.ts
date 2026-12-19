@@ -17,10 +17,10 @@ import { readFileSync } from 'node:fs';
 import { expect } from 'chai';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { Connection, Lifecycle, SfError } from '@salesforce/core';
+import { Duration } from '@salesforce/kit';
 import {
   CONVERSATION_RUN_POLLING_EVENT,
   ConversationTester,
-  classifyRunError,
   normalizeConversationTestResults,
   parseConversationScorerResponse,
 } from '../src/conversationTester';
@@ -372,6 +372,62 @@ describe('ConversationTester', () => {
       ]);
     });
 
+    describe('pollRun', () => {
+      beforeEach(() => {
+        process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS = '1';
+      });
+      afterEach(() => {
+        delete process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS;
+      });
+      const serverError = (): Error => Object.assign(new Error('Something broke'), { name: 'INTERNAL_SERVER_ERROR' });
+
+      it('stops on any status other than NEW, CREATED or IN_PROGRESS, in any case', async () => {
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+        request.onCall(0).resolves({ status: 'new' });
+        request.onCall(1).resolves({ status: 'In_Progress' });
+        request.onCall(2).resolves({ status: 'CANCELLED' });
+        expect(await new ConversationTester(connection).pollRun(runId)).to.deep.equal({ status: 'CANCELLED' });
+        expect(request.callCount).to.equal(3);
+      });
+
+      it('retries a 5xx or a network error up to 2 times in a row', async () => {
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+        request.onCall(0).rejects(serverError());
+        request.onCall(1).rejects(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }));
+        request.onCall(2).resolves({ status: 'IN_PROGRESS' });
+        request.onCall(3).rejects(serverError());
+        request.onCall(4).resolves({ status: 'SUCCESS' });
+        expect(await new ConversationTester(connection).pollRun(runId)).to.deep.equal({ status: 'SUCCESS' });
+        expect(request.callCount).to.equal(5);
+      });
+
+      it('throws the error after 2 retries, and at once for an error that is not transient', async () => {
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(serverError());
+        expect((await expectError(new ConversationTester(connection).pollRun(runId))).message).to.include(
+          'Something broke'
+        );
+        expect(request.callCount).to.equal(3);
+
+        const npe = Object.assign(new Error('Cannot invoke "x" because "runJob" is null'), {
+          name: 'INTERNAL_SERVER_ERROR',
+        });
+        request.reset();
+        request.rejects(npe);
+        expect((await expectError(new ConversationTester(connection).pollRun(runId))).name).to.equal(
+          'ConversationRunNotFoundError'
+        );
+        expect(request.callCount).to.equal(1);
+      });
+
+      it('throws the polling timeout when the run is still going', async () => {
+        $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({ status: 'IN_PROGRESS' });
+        const error = await expectError(
+          new ConversationTester(connection).pollRun(runId, { timeout: Duration.milliseconds(20) })
+        );
+        expect(error.name).to.equal('PollingClientTimeout');
+      });
+    });
+
     it('createAndRun returns the new suite and run IDs', async () => {
       useMocks('createAndRun');
       const response = await new ConversationTester(connection).createAndRun({
@@ -418,10 +474,23 @@ describe('ConversationTester', () => {
       expect(error.cause).to.equal(cause);
     });
 
-    it('takes the suite ID from the message when the caller has none', () => {
-      const error = classifyRunError(connectError('suiteNotFound', RUN_FILE)) as SfError;
+    it('takes the suite ID from the message when the caller has none', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('suiteNotFound', RUN_FILE));
+      const error = await expectError(
+        new ConversationTester(connection).createAndRun({ agentId: 'a', agentVersionId: 'v', name: 'n', testCases: [] })
+      );
       expect(error.name).to.equal('ConversationSuiteNotFoundError');
       expect(error.message).to.include('1W4RZ0000000009');
+    });
+
+    it('leaves the suite ID out of a run-in-progress error from createAndRun, which has none yet', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('runAlreadyInProgress', RUN_FILE));
+      const error = await expectError(
+        new ConversationTester(connection).createAndRun({ agentId: 'a', agentVersionId: 'v', name: 'n', testCases: [] })
+      );
+      expect(error.name).to.equal('ConversationRunInProgressNewSuiteError');
+      expect(error.message).to.not.include('suite .');
+      expect(error.actions?.join('\n')).to.not.match(/--suite-id\s*$/m);
     });
 
     it('runTestSuite turns a 400 for a run in progress into ConversationRunInProgressError', async () => {
@@ -455,19 +524,32 @@ describe('ConversationTester', () => {
       }
     });
 
-    it('reads the HTTP status when the error has one', () => {
-      const error = Object.assign(new Error('Test suite not found for workbook: x'), { statusCode: 404 });
-      expect((classifyRunError(error, { testSuiteId: suiteId }) as SfError).name).to.equal(
-        'ConversationSuiteNotFoundError'
-      );
+    it('reads the HTTP status when the error has one', async () => {
+      const cause = Object.assign(new Error('Test suite not found for workbook: x'), { statusCode: 404 });
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(cause);
+      const error = await expectError(new ConversationTester(connection).runTestSuite({ testSuiteId: suiteId }));
+      expect(error.name).to.equal('ConversationSuiteNotFoundError');
     });
 
-    it('passes through a message that only looks like a known one when the status differs, and other 5xx errors', () => {
+    it('passes through a message that only looks like a known one when the status differs, and other 5xx errors', async () => {
       const notFound = Object.assign(new Error('Test suite not found for workbook: x'), { name: 'BAD_REQUEST' });
-      expect((classifyRunError(notFound) as SfError).name).to.equal('ConversationTestRejectedError');
       const serverError = Object.assign(new Error('Something broke'), { name: 'INTERNAL_SERVER_ERROR' });
-      expect(classifyRunError(serverError, { runId })).to.equal(serverError);
-      expect(classifyRunError('not an error')).to.equal('not an error');
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+      request.onFirstCall().rejects(notFound).onSecondCall().rejects(serverError).onThirdCall().rejects('not an error');
+      const tester = new ConversationTester(connection);
+      expect((await expectError(tester.runTestSuite({ testSuiteId: suiteId }))).name).to.equal(
+        'ConversationTestRejectedError'
+      );
+      expect(await expectError(tester.getRunStatus(runId))).to.equal(serverError);
+      expect((await expectError(tester.getRunStatus(runId))).name).to.equal('not an error');
+    });
+
+    it('passes a 400 from getRunStatus and getRunResults through, since they submit nothing', async () => {
+      const badId = Object.assign(new Error('Invalid id: 3A2'), { name: 'BAD_REQUEST' });
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(badId);
+      const tester = new ConversationTester(connection);
+      expect(await expectError(tester.getRunStatus('3A2'))).to.equal(badId);
+      expect(await expectError(tester.getRunResults('3A2'))).to.equal(badId);
     });
   });
 });

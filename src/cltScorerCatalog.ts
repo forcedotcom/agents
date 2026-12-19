@@ -27,6 +27,12 @@ import type { SavedConversationTestCase } from './types';
 export type CltRunTarget = 'ephemeral' | 'saved';
 
 /**
+ * What a saved-suite command does with a spec: `create` a suite (create-and-run), `update` a saved suite's test
+ * cases (PATCH test-cases) or `generate` test cases (generate-and-run). A scorer's `operations` limits it to some.
+ */
+export type CltSuiteOperation = 'create' | 'update' | 'generate';
+
+/**
  * Scorer name in a conversation-level test (CLT) spec.
  *
  * The `(string & NonNullable<unknown>)` branch keeps this open, as `NgtScorerName` does: a scorer from a
@@ -60,9 +66,8 @@ export type CltScorerName = KnownCltScorerName | (string & NonNullable<unknown>)
  * `agent_handoff_match` (SOMA: the expected sub-agent) is rejected when running without saving: ephemeral-run
  * reads a `handoffAgent` field that Platform Metabolism never writes, so the verdict is always a quietly wrong
  * Fail. Create-and-run stores the expected agent and scores it (sent as a JSON list, `["Sales_Agent"]`; a bare name
- * fails the run with SVC001), but only from a command that creates a suite (`validateCltSpec`'s `allowHandoff`):
- * GET and PATCH test-cases can't read or set it (W-25303097).
- * Generate-and-run rejects it in Core.
+ * fails the run with SVC001), so its `operations` is `create`: GET and PATCH test-cases can't read or set it
+ * (W-25303097), and generate-and-run rejects it in Core.
  *
  * `agent_improvement_cta` returns suggestion text, not a verdict, and Core skips it unless the test case also
  * has `task_resolution` or `acceptance_criteria` (`requiresOneOf`).
@@ -87,6 +92,13 @@ export type CltScorerEntry = {
   targets: readonly CltRunTarget[];
   /** Endpoints that accept it but score it wrongly, so the CLI rejects it there. */
   rejectedTargets?: readonly CltRunTarget[];
+  /** Saved-suite commands that can use it (see `CltSuiteOperation`). Undefined: all of them. */
+  operations?: readonly CltSuiteOperation[];
+  /**
+   * The expected value is a list of names. Saved suites store it as a JSON list string, `["Sales_Agent"]`, as the
+   * UI saves it, and the CLI converts the spec's value to that form.
+   */
+  expectedList?: boolean;
   /** Core skips the scorer unless the same test case also has one of these. */
   requiresOneOf?: readonly KnownCltScorerName[];
   /** Label shown in the Testing Center wizard. */
@@ -117,24 +129,29 @@ export const CltScorerCatalog: Readonly<Record<KnownCltScorerName, CltScorerEntr
     aliases: ['subagents_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
+    expectedList: true,
     uiLabel: 'Subagents Assertion',
-    // Saved-suite results have only { actualValue, expectedValue }, no verdict (see summarizeConversationRunResults).
+    // Saved-suite results have only { actualValue, expectedValue }, no verdict yet (W-25385699).
     resultLabels: ['Subagent Evaluation', 'Topic Evaluation'],
   },
   action_sequence_match: {
     aliases: ['action_assertion'],
     needsExpected: true,
     targets: ['ephemeral', 'saved'],
+    expectedList: true,
     uiLabel: 'Action Assertion',
-    // Label checked live on 264-patch (Dec 17). Results have only { actualValue, expectedValue }, no verdict.
+    // Label checked live on 264-patch (Dec 17). Results have only { actualValue, expectedValue }, no verdict yet
+    // (W-25385699).
     resultLabels: ['Action Evaluation'],
   },
   agent_handoff_match: {
     needsExpected: true,
     targets: ['saved'],
     rejectedTargets: ['ephemeral'],
+    operations: ['create'],
+    expectedList: true,
     uiLabel: 'Agent Handoff',
-    // Results have only { actualValue, expectedValue }, no verdict (live, Dec 18).
+    // Results have only { actualValue, expectedValue }, no verdict yet (live, Dec 18; W-25385699).
     resultLabels: ['Agent Handoff Evaluation'],
   },
   displayed_actions_assertion: {
@@ -184,11 +201,24 @@ export const cltScorerApiName = (name: string): KnownCltScorerName | undefined =
   );
 };
 
-/** Scorer names that `target` scores correctly, in catalog order. */
-export const cltScorersFor = (target: CltRunTarget): KnownCltScorerName[] =>
-  (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).filter((name) =>
-    CltScorerCatalog[name].targets.includes(target)
+/**
+ * Scorer names that `target` scores correctly, in catalog order. For `saved`, a scorer limited to some
+ * `operations` is listed only when `operation` is one of them.
+ */
+export const cltScorersFor = (target: CltRunTarget, operation?: CltSuiteOperation): KnownCltScorerName[] =>
+  (Object.keys(CltScorerCatalog) as KnownCltScorerName[]).filter(
+    (name) => CltScorerCatalog[name].targets.includes(target) && cltScorerAllowedFor(name, target, operation)
   );
+
+/** False when `name` is limited to saved-suite `operations` and `operation` isn't one of them. */
+export const cltScorerAllowedFor = (
+  name: KnownCltScorerName,
+  target: CltRunTarget,
+  operation: CltSuiteOperation | undefined
+): boolean => {
+  const { operations } = CltScorerCatalog[name];
+  return target !== 'saved' || !operations || (operation !== undefined && operations.includes(operation));
+};
 
 /**
  * The API key for a `scorerName` in saved-suite run results, such as `acceptance_criteria` for

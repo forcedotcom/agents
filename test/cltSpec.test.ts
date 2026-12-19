@@ -39,6 +39,7 @@ import {
   validateCltSpec,
   type CltGenerateOptions,
   type CltRunTarget,
+  type CltSuiteOperation,
   type CltTestSpec,
 } from '../src';
 
@@ -69,10 +70,10 @@ const expectError = (
   target: CltRunTarget,
   name: string,
   contains?: string,
-  allowHandoff?: boolean
+  operation?: CltSuiteOperation
 ): void => {
   try {
-    validateCltSpec(spec, { target, allowHandoff });
+    validateCltSpec(spec, { target, operation });
     expect.fail(`expected ${name}`);
   } catch (err) {
     expect((err as SfError).name).to.equal(name);
@@ -122,7 +123,7 @@ describe('cltSpec', () => {
         'topic_sequence_match',
         'action_sequence_match',
       ]);
-      expect(cltScorersFor('saved')).to.deep.equal([
+      expect(cltScorersFor('saved', 'create')).to.deep.equal([
         'task_resolution',
         'acceptance_criteria',
         'topic_sequence_match',
@@ -131,7 +132,12 @@ describe('cltSpec', () => {
         'displayed_actions_assertion',
         'agent_improvement_cta',
       ]);
+      // Handoff is create-only: update and generate can't use it, and neither can a caller that doesn't say.
+      for (const operation of ['update', 'generate', undefined] as const) {
+        expect(cltScorersFor('saved', operation)).to.not.include('agent_handoff_match');
+      }
       expect(CltScorerCatalog.agent_handoff_match.rejectedTargets).to.deep.equal(['ephemeral']);
+      expect(CltScorerCatalog.agent_handoff_match.operations).to.deep.equal(['create']);
       expect(CltScorerCatalog.agent_improvement_cta.requiresOneOf).to.deep.equal([
         'task_resolution',
         'acceptance_criteria',
@@ -206,7 +212,7 @@ describe('cltSpec', () => {
 
     it('accepts agent_handoff_match with an expected agent when creating a saved suite', () => {
       const spec = edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }]));
-      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      validateCltSpec(spec, { target: 'saved', operation: 'create' });
       expect(warnSpy.called).to.be.false;
     });
 
@@ -414,7 +420,7 @@ describe('cltSpec', () => {
       error: string;
       contains?: string;
       target?: CltRunTarget;
-      allowHandoff?: boolean;
+      operation?: CltSuiteOperation;
     };
     const cases: Case[] = [
       { title: 'non-object spec', spec: () => null as unknown as CltTestSpec, error: 'cltSpecNotObject' },
@@ -801,20 +807,27 @@ describe('cltSpec', () => {
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match' }])),
         error: 'cltScorerMissingExpected',
         target: 'saved',
-        allowHandoff: true,
+        operation: 'create',
       },
       {
-        title: 'agent_handoff_match in a saved suite without allowHandoff (GET and PATCH test-cases miss it)',
+        title: 'agent_handoff_match when changing a saved suite (GET and PATCH test-cases miss it)',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }])),
-        error: 'cltHandoffCreateOnly',
-        contains: "'agent_handoff_match' on test case 1 can only be set when creating a suite",
+        error: 'cltScorerOperationNotSupported',
+        contains: "'agent_handoff_match' on test case 1 can only be used when creating a suite",
+        target: 'saved',
+        operation: 'update',
+      },
+      {
+        title: 'agent_handoff_match in a saved suite when the caller names no operation',
+        spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }])),
+        error: 'cltScorerOperationNotSupported',
         target: 'saved',
       },
       {
-        title: 'agent_handoff_match without saving, even with allowHandoff',
+        title: 'agent_handoff_match without saving, even with the create operation',
         spec: () => edited((s) => (firstCase(s).scorers = [{ name: 'agent_handoff_match', expected: 'pft_checks' }])),
         error: 'cltScorerRejectedTarget',
-        allowHandoff: true,
+        operation: 'create',
       },
       {
         title: 'agent_handoff_match without saving (Core always fails it)',
@@ -861,7 +874,7 @@ describe('cltSpec', () => {
 
     for (const c of cases) {
       it(`rejects ${c.title}`, () => {
-        expectError(c.spec(), c.target ?? 'ephemeral', c.error, c.contains, c.allowHandoff);
+        expectError(c.spec(), c.target ?? 'ephemeral', c.error, c.contains, c.operation);
       });
     }
   });
@@ -1008,7 +1021,7 @@ describe('cltSpec', () => {
           { name: 'Billing_Tone_Scorer' },
         ];
       });
-      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      validateCltSpec(spec, { target: 'saved', operation: 'create' });
       expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases[0].scorers).to.deep.equal([
         { name: 'task_resolution' },
         { name: 'agent_improvement_cta' },
@@ -1037,9 +1050,16 @@ describe('cltSpec', () => {
               { name: 'agent_handoff_match', expected: '[]' },
             ],
           },
+          {
+            conversationGoal: 'c',
+            scorers: [
+              { name: 'topic_sequence_match', expected: `['Returns, Billing', "Orders"]` },
+              { name: 'action_sequence_match', expected: ',' },
+            ],
+          },
         ];
       });
-      validateCltSpec(spec, { target: 'saved', allowHandoff: true });
+      validateCltSpec(spec, { target: 'saved', operation: 'create' });
       expect(cltSpecToCreateAndRunInput(spec, AGENT).testCases.map((tc) => tc.scorers)).to.deep.equal([
         [
           { name: 'topic_sequence_match', expectedValue: '["Returns","Billing"]' },
@@ -1051,6 +1071,11 @@ describe('cltSpec', () => {
           { name: 'topic_sequence_match', expectedValue: '["Returns","Billing"]' },
           { name: 'action_sequence_match', expectedValue: '["Get_Order_Status"]' },
           { name: 'agent_handoff_match', expectedValue: '[]' },
+        ],
+        // A comma inside quotes is part of the name; a list with no names is sent as an empty list.
+        [
+          { name: 'topic_sequence_match', expectedValue: '["Returns, Billing","Orders"]' },
+          { name: 'action_sequence_match', expectedValue: '[]' },
         ],
       ]);
     });
@@ -1165,7 +1190,11 @@ describe('cltSpec', () => {
     });
 
     it('rejects agent_handoff_match, which Core rejects for generated test cases', () => {
-      expectGenerateError({ ...base(), scorers: ['agent_handoff_match'] }, 'cltGenerateHandoff', 'expected agent');
+      expectGenerateError(
+        { ...base(), scorers: ['agent_handoff_match'] },
+        'cltGenerateScorerNotSupported',
+        'can only be used when creating a suite'
+      );
     });
 
     it('rejects agent_improvement_cta without task_resolution or acceptance_criteria', () => {

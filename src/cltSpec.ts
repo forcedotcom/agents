@@ -33,7 +33,9 @@ import type {
 } from './types';
 import {
   type CltRunTarget,
+  type CltSuiteOperation,
   CltScorerCatalog,
+  cltScorerAllowedFor,
   cltScorersFor,
   type KnownCltScorerName,
   cltScorerApiName,
@@ -48,6 +50,13 @@ const messages = Messages.loadMessages('@salesforce/agents', 'cltSpec');
 const TARGET_PHRASES: Readonly<Record<CltRunTarget, string>> = {
   ephemeral: 'when running without saving',
   saved: 'in a saved suite',
+};
+
+/** How each saved-suite operation reads in a user-facing message. */
+const OPERATION_PHRASES: Readonly<Record<CltSuiteOperation, string>> = {
+  create: 'creating a suite',
+  update: "changing a saved suite's test cases",
+  generate: 'generating test cases',
 };
 
 /** Label each scorer's API key with its Testing Center name, for error messages. */
@@ -132,25 +141,25 @@ export const isCltSpec = (spec: unknown): spec is CltTestSpec =>
  * - Warnings (lifecycle `emitWarning`): values Core may change between releases. These are unknown
  * scorers without saving, scorers not supported for this target, unknown `persona` or `evaluationMode`
  * values, `maxTurns` over the target's limit, and more than `CLT_MAX_TEST_CASES` test cases. The spec is sent
- * as written and Core decides; its error comes back through `ConversationTestRejected`.
+ * as written and Core decides; its error comes back through `ConversationTestRejectedError`.
  *
  * In a saved suite, a scorer name the CLI doesn't know is a custom scorer (its API name), checked by Core.
  *
- * `agent_handoff_match` in a saved suite is an error unless `allowHandoff` is set. Create-and-run saves the
- * expected agent, but GET test-cases doesn't return it and PATCH test-cases has no field for it (W-25303097), so
- * only a command that creates a suite can use it. Commands that change a saved suite's test cases keep the default.
+ * In a saved suite, a scorer whose catalog `operations` doesn't include `ctx.operation` is an error. Today that's
+ * `agent_handoff_match`, which only `create` can use: create-and-run saves the expected agent, but GET test-cases
+ * doesn't return it and PATCH test-cases has no field for it (W-25303097).
  *
  * @param spec - The parsed YAML spec. On success it's narrowed to `CltTestSpec`.
  * @param ctx.target - `ephemeral` (run without saving, `cltSpecToEphemeralInput`) or `saved` (create-and-run,
  * `cltSpecToCreateAndRunInput`, and PATCH test-cases).
  * @param ctx.agentOptional - Allow a spec with neither `subjectName` nor `project`, for commands that change a
  * saved suite's test cases and don't run them. A spec that sets either is still checked.
- * @param ctx.allowHandoff - Allow `agent_handoff_match` in a saved suite, for commands that create one
- * (create-and-run). Ignored without saving, where it's always an error.
+ * @param ctx.operation - What the saved-suite command does with the spec: `create` (create-and-run) or `update`
+ * (PATCH test-cases). Ignored without saving. Without it, scorers limited to some operations are rejected.
  */
 export const validateCltSpec: (
   spec: unknown,
-  ctx: { target: CltRunTarget; agentOptional?: boolean; allowHandoff?: boolean }
+  ctx: { target: CltRunTarget; agentOptional?: boolean; operation?: CltSuiteOperation }
 ) => asserts spec is CltTestSpec = (spec, ctx) => {
   const raw = spec;
   if (!isRecord(raw)) {
@@ -336,8 +345,8 @@ const generateScorerName = (name: string): string => {
     throw cltError('cltGenerateScorerMissingName');
   }
   const apiName = cltScorerApiName(name.trim());
-  if (apiName === 'agent_handoff_match') {
-    throw cltError('cltGenerateHandoff', [name]);
+  if (apiName && !cltScorerAllowedFor(apiName, 'saved', 'generate')) {
+    throw cltError('cltGenerateScorerNotSupported', [name, operationsPhrase(apiName)]);
   }
   return apiName ?? name.trim();
 };
@@ -450,8 +459,12 @@ const validateSimulation = (simulation: unknown): void => {
   });
 };
 
-/** What a test case is checked against: the run target, and whether `agent_handoff_match` is allowed when saving. */
-type ScorerContext = { target: CltRunTarget; allowHandoff?: boolean };
+/** What a test case is checked against: the run target, and the saved-suite operation. */
+type ScorerContext = { target: CltRunTarget; operation?: CltSuiteOperation };
+
+/** The saved-suite operations a scorer is limited to, for a message: "creating a suite". */
+const operationsPhrase = (apiName: KnownCltScorerName): string =>
+  (CltScorerCatalog[apiName].operations ?? []).map((op) => OPERATION_PHRASES[op]).join(' or ');
 
 const validateTestCase = (testCase: unknown, caseNumber: number, ctx: ScorerContext): void => {
   if (!isRecord(testCase)) {
@@ -523,7 +536,7 @@ const validateConnections = (connections: unknown, caseNumber: number): void => 
   }
 };
 
-const validateScorers = (scorers: unknown, caseNumber: number, { target, allowHandoff }: ScorerContext): void => {
+const validateScorers = (scorers: unknown, caseNumber: number, { target, operation }: ScorerContext): void => {
   // Omitted or empty: Core scores with task_resolution.
   if (scorers === undefined) {
     return;
@@ -558,7 +571,7 @@ const validateScorers = (scorers: unknown, caseNumber: number, { target, allowHa
         display(name),
         caseNumber,
         TARGET_PHRASES[target],
-        withUiLabels(cltScorersFor(target)),
+        withUiLabels(cltScorersFor(target, operation)),
       ]);
       return;
     }
@@ -575,8 +588,8 @@ const validateScorers = (scorers: unknown, caseNumber: number, { target, allowHa
         entry.targets.map((t) => TARGET_PHRASES[t]).join(' or '),
       ]);
     }
-    if (apiName === 'agent_handoff_match' && target === 'saved' && !allowHandoff) {
-      throw cltError('cltHandoffCreateOnly', [name, caseNumber]);
+    if (!cltScorerAllowedFor(apiName, target, operation)) {
+      throw cltError('cltScorerOperationNotSupported', [name, caseNumber, operationsPhrase(apiName)]);
     }
     if (!entry.targets.includes(target)) {
       cltWarning('cltScorerWrongTarget', [
@@ -713,48 +726,49 @@ const toSavedTestCaseInput = (testCase: CltTestCase, maxTurns: number | undefine
 const toKnownScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput =>
   CltScorerCatalog[apiName].needsExpected ? withExpected({ name: apiName }, scorer) : { name: apiName };
 
-/**
- * Scorers whose expected value is a list of names. Core needs it as a JSON list string, `["Sales_Agent"]`, as the
- * UI saves it. A bare `Sales_Agent` for `agent_handoff_match` fails the whole run with SVC001 (live, Dec 18).
- */
-const LIST_EXPECTED_SCORERS: ReadonlySet<KnownCltScorerName> = new Set([
-  'topic_sequence_match',
-  'action_sequence_match',
-  'agent_handoff_match',
-]);
-
 const toSavedScorerInput = (apiName: KnownCltScorerName, scorer: CltTestCaseScorer): ConversationTestScorerInput => {
   const input = toKnownScorerInput(apiName, scorer);
-  return input.expectedValue !== undefined && LIST_EXPECTED_SCORERS.has(apiName)
-    ? { ...input, expectedValue: toExpectedList(input.expectedValue) }
+  return input.expectedValue !== undefined
+    ? { ...input, expectedValue: toSavedExpectedValue(apiName, input.expectedValue) }
     : input;
 };
 
 /**
- * An expected value as a JSON list string. Accepts a JSON list (`["a","b"]`), a bracketed list with single quotes
- * or none (`['a', 'b']`, `[a, b]`), or comma-separated names (`a, b`); one name becomes a one-item list.
+ * A scorer's expected value as a saved suite stores it. For a scorer with `expectedList`, a JSON list string, as
+ * the UI saves it: a bare `Sales_Agent` for `agent_handoff_match` fails the whole run with SVC001 (live, Dec 18).
+ * Other values are returned as written. Used by create-and-run and by the saved-suite diff, so both agree.
+ *
+ * A list can be written as JSON (`["a","b"]`), in brackets with single quotes or none (`['a', 'b']`, `[a, b]`), or
+ * as comma-separated names (`a, b`); one name becomes a one-item list. A comma inside quotes is part of the name.
+ * An empty list (`[]`) stays empty: it's a valid expected value.
+ *
+ * @internal
  */
-const toExpectedList = (value: string): string => {
+export const toSavedExpectedValue = (apiName: KnownCltScorerName, value: string): string =>
+  CltScorerCatalog[apiName].expectedList ? JSON.stringify(parseExpectedList(value)) : value;
+
+const parseExpectedList = (value: string): string[] => {
   const trimmed = value.trim();
   try {
     const parsed: unknown = JSON.parse(trimmed);
     if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-      return JSON.stringify(parsed.map((item: string) => item.trim()).filter((item) => item.length > 0));
+      return parsed.map((item: string) => item.trim()).filter((item) => item.length > 0);
     }
   } catch {
     // Not JSON: parsed below.
   }
   const inner = trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
-  const names = inner
-    .split(',')
+  // A quoted item, or anything up to the next comma.
+  const items = inner.match(/\s*(?:'[^']*'|"[^"]*"|[^,]*)\s*(?:,|$)/g) ?? [];
+  return items
     .map((item) =>
       item
+        .replace(/,$/, '')
         .trim()
         .replace(/^(['"])(.*)\1$/, '$2')
         .trim()
     )
     .filter((item) => item.length > 0);
-  return JSON.stringify(names);
 };
 
 const withExpected = (input: ConversationTestScorerInput, scorer: CltTestCaseScorer): ConversationTestScorerInput =>

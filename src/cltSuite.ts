@@ -25,7 +25,8 @@ import type {
   SavedConversationTestCase,
 } from './types';
 import { CltScorerCatalog, EXPECTED_VALUE_FIELDS, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
-import { bareContextVariableName } from './cltSpec';
+import { bareContextVariableName, toSavedExpectedValue } from './cltSpec';
+import { decodeHtmlEntities } from './utils';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSuite');
@@ -255,20 +256,21 @@ const toSpecTestCase = (testCase: SavedConversationTestCase, scorerNames: KnownC
 // Spec → changes
 // ---------------------------------------------------------------------------
 
-/** The PATCH fields a spec test case describes. Expected values are `''` when the spec has no such scorer. */
+/**
+ * The PATCH fields a spec test case describes. Expected values are `''` when the spec has no such scorer, and
+ * list values are in the form create-and-run saves (`toSavedExpectedValue`).
+ */
 const toChangeFields = (
   testCase: CltTestCase
 ): Required<Pick<ConversationTestCaseChangeFields, 'conversationGoal' | ExpectedValueField | 'contextVariables'>> &
   Pick<ConversationTestCaseChangeFields, 'connections'> => {
-  const expected = (field: ExpectedValueField): string =>
-    testCase.scorers?.find((scorer) => {
-      const apiName = cltScorerApiName(scorer.name);
-      return (
-        apiName !== undefined &&
-        apiName in EXPECTED_VALUE_FIELDS &&
-        EXPECTED_VALUE_FIELDS[apiName as ExpectedValueScorer] === field
-      );
-    })?.expected ?? '';
+  const expected = (field: ExpectedValueField): string => {
+    const scorer = (Object.keys(EXPECTED_VALUE_FIELDS) as ExpectedValueScorer[]).find(
+      (name) => EXPECTED_VALUE_FIELDS[name] === field
+    )!;
+    const value = testCase.scorers?.find((s) => cltScorerApiName(s.name) === scorer)?.expected;
+    return value === undefined ? '' : toSavedExpectedValue(scorer, value);
+  };
   return {
     conversationGoal: testCase.conversationGoal,
     successCriteria: expected('successCriteria'),
@@ -334,7 +336,9 @@ const changedFields = (
 
   (Object.entries(EXPECTED_VALUE_FIELDS) as Array<[ExpectedValueScorer, ExpectedValueField]>).forEach(
     ([scorer, field]) => {
-      if (desired[field] !== (current[field] ?? '')) {
+      // Compare in the saved form, so `Returns, Billing` matches a saved `["Returns","Billing"]`.
+      const saved = current[field] ? toSavedExpectedValue(scorer, decodeHtmlEntities(current[field])) : '';
+      if (desired[field] !== saved) {
         fields.push(`scorers.${scorer}`);
         testCase[field] = desired[field];
       }

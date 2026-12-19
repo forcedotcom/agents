@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Connection, Lifecycle, Messages, PollingClient, StatusResult } from '@salesforce/core';
+import { Connection, Lifecycle, Messages, PollingClient, SfError, StatusResult } from '@salesforce/core';
 import { Duration, env } from '@salesforce/kit';
 import { MaybeMock } from './maybe-mock';
 import { CtxLogger } from './ctxLogger';
@@ -23,7 +23,6 @@ import type {
   AiTestSuiteListResponse,
   AiTestSuiteSummary,
   ConversationScorerOutcome,
-  ConversationRunStatus,
   ConversationRunStatusResponse,
   ConversationSuiteRunResponse,
   ConversationTestCaseChange,
@@ -58,7 +57,30 @@ const BASE_URL = '/einstein/ai-testing';
  */
 const RAW_OUTPUT_HEADERS = { 'X-Chatter-Entity-Encoding': 'false' };
 
-const FINAL_RUN_STATUSES: readonly ConversationRunStatus[] = ['SUCCESS', 'FAILED', 'TERMINATED'];
+/**
+ * Run statuses that mean the run is still going. Any other status is final (SUCCESS, FAILED, TERMINATED, or one
+ * a later Core release adds), so polling stops on it instead of waiting for the timeout. Compared ignoring case.
+ */
+const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set(['NEW', 'CREATED', 'IN_PROGRESS']);
+
+/**
+ * Default time between `pollRun` polls. Longer than the 1 second `AgentTester` and `AgentforceStudioTester` use:
+ * a saved-suite run takes minutes, and each poll is a request to Core.
+ */
+const DEFAULT_RUN_POLLING_FREQUENCY_MS = 5000;
+
+/** Failed status polls in a row that `pollRun` retries before it gives up: a 5xx or a network error. */
+const MAX_POLL_RETRIES = 2;
+
+/** Network error codes worth retrying a poll for. */
+const TRANSIENT_NETWORK_CODES: ReadonlySet<string> = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ESOCKETTIMEDOUT',
+  'ECONNREFUSED',
+  'EPIPE',
+  'EAI_AGAIN',
+]);
 
 /**
  * HTTP status of a Connect error. jsforce doesn't keep the status, only Connect's `errorCode` (as the error's
@@ -113,7 +135,7 @@ export class ConversationTester {
    * Runs conversation tests without saving a suite, and waits for the results.
    *
    * The endpoint reports rejected input as HTTP 200 with `status: "Failed"` and no test cases;
-   * that case, and an empty response body, throw `ConversationTestRejected` with the server's message. A `Failed` run that
+   * that case, and an empty response body, throw `ConversationTestRejectedError` with the server's message. A `Failed` run that
    * has test cases (for example, the agent failed mid-conversation) is returned so the caller
    * can report each case.
    *
@@ -205,7 +227,7 @@ export class ConversationTester {
    */
   public async createAndRun(input: CreateAndRunConversationTestSuiteInput): Promise<ConversationSuiteRunResponse> {
     const url = `${BASE_URL}/conversation-test-suites/create-and-run`;
-    return withRunErrors({}, () =>
+    return withRunErrors({ operation: 'create' }, () =>
       this.maybeMock.request<ConversationSuiteRunResponse>('POST', url, input, RAW_OUTPUT_HEADERS)
     );
   }
@@ -219,7 +241,7 @@ export class ConversationTester {
    */
   public async generateAndRun(input: GenerateConversationTestSuiteInput): Promise<ConversationSuiteRunResponse> {
     const url = `${BASE_URL}/conversation-test-suites/generate-and-run`;
-    return withRunErrors({}, () =>
+    return withRunErrors({ operation: 'generate' }, () =>
       this.maybeMock.request<ConversationSuiteRunResponse>('POST', url, input, RAW_OUTPUT_HEADERS)
     );
   }
@@ -231,15 +253,18 @@ export class ConversationTester {
    */
   public async runTestSuite(input: RunTestSuiteInput): Promise<ConversationSuiteRunResponse> {
     const url = `${BASE_URL}/test-suites/run`;
-    return withRunErrors({ testSuiteId: input.testSuiteId }, () =>
+    return withRunErrors({ operation: 'run', testSuiteId: input.testSuiteId }, () =>
       this.maybeMock.request<ConversationSuiteRunResponse>('POST', url, input, RAW_OUTPUT_HEADERS)
     );
   }
 
-  /** Gets a saved-suite run's status. An unknown run ID throws `ConversationRunNotFoundError`. */
+  /**
+   * Gets a saved-suite run's status. An unknown run ID throws `ConversationRunNotFoundError`; other errors
+   * (for example a 400 for a malformed ID) are thrown as Core returns them.
+   */
   public async getRunStatus(runId: string): Promise<ConversationRunStatusResponse> {
     const url = `${BASE_URL}/runs/${encodeURIComponent(runId)}`;
-    return withRunErrors({ runId }, () =>
+    return withRunErrors({ operation: 'status', runId }, () =>
       this.maybeMock.request<ConversationRunStatusResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS)
     );
   }
@@ -250,7 +275,7 @@ export class ConversationTester {
    * result). Match them to the suite by `testNumber`; `testCaseId` is the run's copy.
    *
    * Asks the server for raw strings, so `subjectResponse` and `scorerResponse` are plain JSON strings. An unknown
-   * run ID throws `ConversationRunNotFoundError`.
+   * run ID throws `ConversationRunNotFoundError`; other errors are thrown as Core returns them.
    *
    * @param options.includeTestDataSet - Also return each test case's inputs (`testDataSet`).
    */
@@ -260,32 +285,55 @@ export class ConversationTester {
   ): Promise<ConversationTestResultsResponse> {
     const query = options.includeTestDataSet ? '?includeTestDataSet=true' : '';
     const url = `${BASE_URL}/runs/${encodeURIComponent(runId)}/results${query}`;
-    const response = await withRunErrors({ runId }, () =>
+    const response = await withRunErrors({ operation: 'results', runId }, () =>
       this.maybeMock.request<ConversationTestResultsResponse>('GET', url, undefined, RAW_OUTPUT_HEADERS)
     );
     return { ...response, testCases: response?.testCases ?? [] };
   }
 
   /**
-   * Polls a saved-suite run until it's SUCCESS, FAILED or TERMINATED, emitting `CONVERSATION_RUN_POLLING_EVENT`
-   * with `{ runId, status }` on each poll. Set `SF_AGENT_TEST_POLLING_FREQUENCY_MS` to change the interval
-   * (default 5 seconds).
+   * Polls a saved-suite run until it's final, emitting `CONVERSATION_RUN_POLLING_EVENT` with `{ runId, status }`
+   * on each poll. Final is any status other than NEW, CREATED or IN_PROGRESS, in any case: SUCCESS, FAILED,
+   * TERMINATED, or a status a later Core release adds. Set `SF_AGENT_TEST_POLLING_FREQUENCY_MS` to change the
+   * interval (default 5 seconds).
+   *
+   * A poll that fails with a 5xx or a network error is retried on the next interval, up to 2 times in a row; the
+   * run keeps going on the server meanwhile. Other errors, such as `ConversationRunNotFoundError`, stop polling.
    *
    * @returns The final status. Get the results with `getRunResults`.
    * @throws The polling client's timeout error (`PollingClientTimeout`) when `timeout` passes first; the run keeps
-   * going on the server.
+   * going on the server. The poll's error after the retries run out.
    */
   public async pollRun(
     runId: string,
     { timeout = Duration.minutes(10) }: { timeout?: Duration } = {}
   ): Promise<ConversationRunStatusResponse> {
-    const frequency = env.getNumber('SF_AGENT_TEST_POLLING_FREQUENCY_MS', 5000);
+    const frequency = env.getNumber('SF_AGENT_TEST_POLLING_FREQUENCY_MS', DEFAULT_RUN_POLLING_FREQUENCY_MS);
     const lifecycle = Lifecycle.getInstance();
+    let failedPolls = 0;
     const client = await PollingClient.create({
       poll: async (): Promise<StatusResult> => {
-        const status = await this.getRunStatus(runId);
+        let status: ConversationRunStatusResponse;
+        try {
+          status = await this.getRunStatus(runId);
+        } catch (error) {
+          if (failedPolls >= MAX_POLL_RETRIES || !isTransientPollError(error)) {
+            throw error;
+          }
+          failedPolls++;
+          const wrapped = SfError.wrap(error);
+          getLogger().warn('Saved conversation run status poll failed, retrying', {
+            runId,
+            attempt: failedPolls,
+            statusCode: httpStatus(error) ?? null,
+            errName: wrapped.name,
+            errMsg: wrapped.message,
+          });
+          return { completed: false };
+        }
+        failedPolls = 0;
         await lifecycle.emit(CONVERSATION_RUN_POLLING_EVENT, { runId, status: status.status });
-        return FINAL_RUN_STATUSES.includes(status.status) ? { completed: true, payload: status } : { completed: false };
+        return isActiveRunStatus(status.status) ? { completed: false } : { completed: true, payload: status };
       },
       frequency: Duration.milliseconds(frequency),
       timeout,
@@ -305,41 +353,79 @@ export class ConversationTester {
   }
 }
 
-/** IDs a saved-suite request is about, for error messages. */
-type RunErrorContext = { testSuiteId?: string; runId?: string };
+/**
+ * The saved-suite request that failed, for error messages: what it does, and the IDs it's about. `create`,
+ * `generate` and `run` submit a body; `status` and `results` only read.
+ */
+type RunErrorContext = {
+  operation: 'create' | 'generate' | 'run' | 'status' | 'results';
+  testSuiteId?: string;
+  runId?: string;
+};
 
 /** Runs a saved-suite request, turning Core's errors into the CLI's errors with `classifyRunError`. */
 async function withRunErrors<T>(ctx: RunErrorContext, request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {
-    throw classifyRunError(error, ctx);
+    const classified = classifyRunError(error, ctx);
+    const wrapped = SfError.wrap(error);
+    getLogger().debug('Saved conversation test request failed', {
+      ...ctx,
+      statusCode: httpStatus(error) ?? null,
+      errName: wrapped.name,
+      errMsg: wrapped.message,
+      classifiedAs: classified instanceof Error && classified !== error ? classified.name : null,
+    });
+    throw classified;
   }
 }
+
+/** HTTP status of an error: its own, or mapped back from Connect's `errorCode` (see `CONNECT_ERROR_STATUS`). */
+const httpStatus = (error: unknown): number | undefined =>
+  getHttpStatusCode(error) ?? (error instanceof Error ? CONNECT_ERROR_STATUS[error.name] : undefined);
+
+const isActiveRunStatus = (status: string | undefined): boolean =>
+  ACTIVE_RUN_STATUSES.has((status ?? '').toUpperCase());
+
+/** A status poll error worth retrying: a 5xx (other than an unknown run) or a network error. */
+const isTransientPollError = (error: unknown): boolean => {
+  if (!(error instanceof Error) || error.name === 'ConversationRunNotFoundError') {
+    return false;
+  }
+  const status = httpStatus(error);
+  if (status !== undefined) {
+    return status >= 500;
+  }
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && TRANSIENT_NETWORK_CODES.has(code);
+};
 
 /**
  * Turns an error from a saved-suite endpoint (create-and-run, generate-and-run, test-suites/run, runs/{runId}
  * and its results) into an error that says what to do. Core has no specific error codes, so this matches on
  * HTTP status and message:
  * - 404 "Test suite not found": `ConversationSuiteNotFoundError`.
- * - 400 "A run may already be in progress": `ConversationRunInProgressError`.
- * - 400 "'agentId' and 'agentVersionId' must both be provided together": `ConversationAgentVersionRequiredError`.
  * - 500 "\"runJob\" is null" (an unknown run ID): `ConversationRunNotFoundError`.
+ * - 400 "A run may already be in progress": `ConversationRunInProgressError` (or, when there's no suite ID yet,
+ * `ConversationRunInProgressNewSuiteError`).
+ * - 400 "'agentId' and 'agentVersionId' must both be provided together": `ConversationAgentVersionRequiredError`.
  * - Any other 400 (for example "Custom scorer 'X' doesn't exist."): `ConversationTestRejectedError` with Core's
  * message.
  *
- * Other errors (auth, network, other 5xx) are returned as is. The original error is kept as the `cause`.
+ * The 400 rules apply only to the requests that submit a body (`create`, `generate`, `run`).
+ *
+ * Other errors (auth, network, other 5xx, and a 400 from `status` or `results`) are returned as is. The original
+ * error is kept as the `cause`.
  */
-export function classifyRunError(error: unknown, ctx: RunErrorContext = {}): unknown {
+function classifyRunError(error: unknown, ctx: RunErrorContext): unknown {
   if (!(error instanceof Error)) {
     return error;
   }
-  const status = getHttpStatusCode(error) ?? CONNECT_ERROR_STATUS[error.name];
+  const status = httpStatus(error);
   const message = error.message;
-  const classified = (key: string, tokens: string[] = [], actionTokens: string[] = []): Error => {
-    getLogger().debug('Saved conversation test request failed', { key, status, message, ...ctx });
-    return messages.createError(key, tokens, actionTokens, error);
-  };
+  const classified = (key: string, tokens: string[] = [], actionTokens: string[] = []): Error =>
+    messages.createError(key, tokens, actionTokens, error);
 
   if (status === 404 && SUITE_NOT_FOUND_MESSAGE.test(message)) {
     return classified('conversationSuiteNotFound', [ctx.testSuiteId ?? suiteIdFrom(message)]);
@@ -347,12 +433,13 @@ export function classifyRunError(error: unknown, ctx: RunErrorContext = {}): unk
   if (status === 500 && UNKNOWN_RUN_MESSAGE.test(message)) {
     return classified('conversationRunNotFound', [ctx.runId ?? '']);
   }
-  if (status !== 400) {
+  if (status !== 400 || ctx.operation === 'status' || ctx.operation === 'results') {
     return error;
   }
   if (RUN_IN_PROGRESS_MESSAGE.test(message)) {
-    const suiteId = ctx.testSuiteId ?? '';
-    return classified('conversationRunInProgress', [suiteId], [suiteId]);
+    return ctx.testSuiteId
+      ? classified('conversationRunInProgress', [ctx.testSuiteId], [ctx.testSuiteId])
+      : classified('conversationRunInProgressNewSuite');
   }
   if (message.includes(AGENT_VERSION_REQUIRED_MESSAGE)) {
     return classified('conversationAgentVersionRequired');

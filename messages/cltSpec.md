@@ -170,14 +170,13 @@ Conversation-level scorer '%s' on test case %s needs %s on the same test case. W
 
 Conversation-level test spec has test case `id`s, which are ignored when creating a suite; every test case is saved as a new one. To change a saved suite's test cases, use "agent test conversation update --suite-id".
 
-# cltHandoffCreateOnly
+# cltScorerOperationNotSupported
 
-Conversation-level scorer '%s' on test case %s can only be set when creating a suite. The API can't read or change a saved suite's expected agent yet.
+Conversation-level scorer '%s' on test case %s can only be used when %s.
 
-# cltHandoffCreateOnly.actions
+# cltScorerOperationNotSupported.actions
 
-- Remove the scorer from the spec, or set the expected agent in the suite's worksheet in Testing Center.
-- To save a new suite with it, use "agent test conversation create".
+- Remove the scorer from the spec, or set it in the suite's worksheet in Testing Center.
 
 # cltGenerateMissingName
 
@@ -195,11 +194,11 @@ Specify exactly one agent to generate test cases for: a published agent (agentId
 
 A scorer name for generated test cases is blank.
 
-# cltGenerateHandoff
+# cltGenerateScorerNotSupported
 
-Scorer '%s' can't be used when generating test cases: it needs an expected agent for each test case.
+Scorer '%s' can't be used when generating test cases. It can only be used when %s.
 
-# cltGenerateHandoff.actions
+# cltGenerateScorerNotSupported.actions
 
 - Remove the scorer, or write the test cases yourself and save them with "agent test conversation create".
 
