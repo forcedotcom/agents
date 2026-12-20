@@ -1,3 +1,12 @@
+## [2.9.1](https://github.com/forcedotcom/agents/compare/2.9.0...2.9.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump @salesforce/source-deploy-retrieve from 13.16.3 to 13.17.0 ([#427](https://github.com/forcedotcom/agents/issues/427)) ([fcaf992](https://github.com/forcedotcom/agents/commit/fcaf992514346eab0e7c04ede569c3774f2a34a6)), closes [#1893](https://github.com/forcedotcom/agents/issues/1893) [#1893](https://github.com/forcedotcom/agents/issues/1893)
+
+
+
 # [2.9.0](https://github.com/forcedotcom/agents/compare/2.8.0...2.9.0) (2026-12-18)
 
 
