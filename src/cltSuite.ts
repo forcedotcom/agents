@@ -26,7 +26,6 @@ import type {
 } from './types';
 import { CltScorerCatalog, EXPECTED_VALUE_FIELDS, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
 import { bareContextVariableName, toSavedExpectedValue } from './cltSpec';
-import { decodeHtmlEntities } from './utils';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSuite');
@@ -336,8 +335,9 @@ const changedFields = (
 
   (Object.entries(EXPECTED_VALUE_FIELDS) as Array<[ExpectedValueScorer, ExpectedValueField]>).forEach(
     ([scorer, field]) => {
-      // Compare in the saved form, so `Returns, Billing` matches a saved `["Returns","Billing"]`.
-      const saved = current[field] ? toSavedExpectedValue(scorer, decodeHtmlEntities(current[field])) : '';
+      // Compare in the saved form, so `Returns, Billing` matches a saved `["Returns","Billing"]`. The saved value
+      // is raw (GET test-cases sends `X-Chatter-Entity-Encoding: false`), so it isn't decoded.
+      const saved = current[field] ? toSavedExpectedValue(scorer, current[field]) : '';
       if (desired[field] !== saved) {
         fields.push(`scorers.${scorer}`);
         testCase[field] = desired[field];

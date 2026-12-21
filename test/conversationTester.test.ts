@@ -401,10 +401,20 @@ describe('ConversationTester', () => {
         expect(request.callCount).to.equal(5);
       });
 
-      it('throws the error after 2 retries, and at once for an error that is not transient', async () => {
-        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(serverError());
-        expect((await expectError(new ConversationTester(connection).pollRun(runId))).message).to.include(
-          'Something broke'
+      it('throws ConversationRunStatusFailedError after 2 retries, and at once for an error that is not transient', async () => {
+        const cause = serverError();
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(cause);
+        const error = await expectError(new ConversationTester(connection).pollRun(runId));
+        expect(error.name).to.equal('ConversationRunStatusFailedError');
+        expect(error.message).to.include(runId).and.include('after 3 tries');
+        expect(error.cause).to.equal(cause);
+        expect(request.callCount).to.equal(3);
+
+        // PollingClient retries errors with this text until the timeout; pollRun's cap still holds.
+        request.reset();
+        request.rejects(new Error('socket hang up'));
+        expect((await expectError(new ConversationTester(connection).pollRun(runId))).name).to.equal(
+          'ConversationRunStatusFailedError'
         );
         expect(request.callCount).to.equal(3);
 

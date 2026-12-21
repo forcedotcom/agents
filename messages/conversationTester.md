@@ -49,7 +49,15 @@ Couldn't start a run of the test suite. A run may already be in progress, or the
 # conversationRunInProgressNewSuite.actions
 
 - Check that the spec has test cases, then try again.
-- If the suite was saved, follow its run with "agent test conversation resume --run-id", or start one with "agent test conversation run --suite-id".
+- If the suite was saved, find it in Testing Center or with "agent test conversation list", then start a run with "agent test conversation run --suite-id".
+
+# conversationRunStatusFailed
+
+Couldn't get the status of conversation-level test run %s after %s tries. The run may still be going on the server.
+
+# conversationRunStatusFailed.actions
+
+- Check the run's status again with "agent test conversation resume --run-id %s".
 
 # conversationAgentVersionRequired
 

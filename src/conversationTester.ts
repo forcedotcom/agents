@@ -72,6 +72,11 @@ const DEFAULT_RUN_POLLING_FREQUENCY_MS = 5000;
 /** Failed status polls in a row that `pollRun` retries before it gives up: a 5xx or a network error. */
 const MAX_POLL_RETRIES = 2;
 
+/**
+ * Network errors worth retrying a poll for, by `code` or in the message. The message strings are the ones
+ * `PollingClient` itself keeps retrying until the timeout, so `pollRun` handles them first to keep its cap.
+ */
+const TRANSIENT_NETWORK_MESSAGES = ['ETIMEDOUT', 'ENOTFOUND', 'ECONNRESET', 'socket hang up'];
 /** Network error codes worth retrying a poll for. */
 const TRANSIENT_NETWORK_CODES: ReadonlySet<string> = new Set([
   'ECONNRESET',
@@ -298,11 +303,12 @@ export class ConversationTester {
    * interval (default 5 seconds).
    *
    * A poll that fails with a 5xx or a network error is retried on the next interval, up to 2 times in a row; the
-   * run keeps going on the server meanwhile. Other errors, such as `ConversationRunNotFoundError`, stop polling.
+   * run keeps going on the server meanwhile. After that, `ConversationRunStatusFailedError` is thrown, with the
+   * last error as its `cause`. Other errors, such as `ConversationRunNotFoundError`, stop polling at once.
    *
    * @returns The final status. Get the results with `getRunResults`.
    * @throws The polling client's timeout error (`PollingClientTimeout`) when `timeout` passes first; the run keeps
-   * going on the server. The poll's error after the retries run out.
+   * going on the server.
    */
   public async pollRun(
     runId: string,
@@ -317,8 +323,17 @@ export class ConversationTester {
         try {
           status = await this.getRunStatus(runId);
         } catch (error) {
-          if (failedPolls >= MAX_POLL_RETRIES || !isTransientPollError(error)) {
+          if (!isTransientPollError(error)) {
             throw error;
+          }
+          if (failedPolls >= MAX_POLL_RETRIES) {
+            // A new error, without the network text in its message, so `PollingClient` doesn't retry it again.
+            throw messages.createError(
+              'conversationRunStatusFailed',
+              [runId, String(MAX_POLL_RETRIES + 1)],
+              [runId],
+              error as Error
+            );
           }
           failedPolls++;
           const wrapped = SfError.wrap(error);
@@ -398,7 +413,10 @@ const isTransientPollError = (error: unknown): boolean => {
     return status >= 500;
   }
   const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' && TRANSIENT_NETWORK_CODES.has(code);
+  return (
+    (typeof code === 'string' && TRANSIENT_NETWORK_CODES.has(code)) ||
+    TRANSIENT_NETWORK_MESSAGES.some((text) => error.message.includes(text))
+  );
 };
 
 /**

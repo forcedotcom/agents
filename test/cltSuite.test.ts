@@ -171,20 +171,25 @@ describe('cltSuite', () => {
 
     it('compares and sends list expected values in the saved form', () => {
       const spec = retrieved();
-      const suite = saved();
-      suite.testCases[0].expectedActions = '[&quot;Cancel_Order&quot;]';
       spec.testCases[0].scorers = [
         { name: 'task_resolution' },
         { name: 'acceptance_criteria', expected: 'The agent cancels the order.' },
         { name: 'action_sequence_match', expected: 'Cancel_Order' },
       ];
-      // A bare name matches the saved list, HTML-escaped or not.
-      expect(diffCltSpecWithSavedSuite(spec, suite).changes).to.deep.equal([]);
+      // A bare name matches the saved list.
       expect(diffCltSpecWithSavedSuite(spec, saved()).changes).to.deep.equal([]);
 
       spec.testCases[0].scorers[2].expected = "['Cancel_Order', 'Send_Email']";
-      const [{ change }] = diffCltSpecWithSavedSuite(spec, suite).changes;
+      const [{ change }] = diffCltSpecWithSavedSuite(spec, saved()).changes;
       expect(change).to.deep.include({ testCase: { expectedActions: '["Cancel_Order","Send_Email"]' } });
+    });
+
+    it('compares saved values as raw text, so a literal entity is not a change', () => {
+      const suite = saved();
+      suite.testCases[0].successCriteria = 'Show &amp; in the reply.';
+      suite.testCases[0].expectedActions = '["Fix_&amp;_Send"]';
+      const spec = savedSuiteToCltSpec(suite);
+      expect(diffCltSpecWithSavedSuite(spec, suite).changes).to.deep.equal([]);
     });
 
     it('clears an expected value and a context variable that the spec removes', () => {
