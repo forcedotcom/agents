@@ -1,0 +1,6 @@
+[
+  {
+    "errorCode": "BAD_REQUEST",
+    "message": "Custom scorer 'No_Such_Custom' doesn't exist."
+  }
+]

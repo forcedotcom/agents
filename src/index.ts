@@ -91,6 +91,7 @@ export {
   type ConversationPersona,
   type ConversationEvaluationMode,
   type CltTestSpec,
+  type CltGenerateOptions,
   type CltTestCase,
   type CltTestCaseScorer,
   type CltProject,
@@ -101,6 +102,13 @@ export {
   type ConversationTestCaseInput,
   type ConversationPreviewConfig,
   type EphemeralConversationTestInput,
+  type SavedConversationTestCaseInput,
+  type CreateAndRunConversationTestSuiteInput,
+  type GenerateConversationTestSuiteInput,
+  type RunTestSuiteInput,
+  type ConversationRunStatus,
+  type ConversationSuiteRunResponse,
+  type ConversationRunStatusResponse,
   type ConversationTestResultsResponse,
   type ConversationTestCaseResult,
   type ConversationScorerOutcome,
@@ -172,6 +180,7 @@ export { AgentTester } from './agentTester';
 export { AgentforceStudioTester, normalizeAgentforceStudioResults } from './agentforceStudioTester';
 export {
   ConversationTester,
+  CONVERSATION_RUN_POLLING_EVENT,
   normalizeConversationTestResults,
   parseConversationScorerResponse,
 } from './conversationTester';
@@ -192,16 +201,22 @@ export {
   cltScorersFor,
   isCltScorerName,
   cltScorerApiName,
+  cltScorerForResultLabel,
+  EXPECTED_VALUE_FIELDS,
   type CltRunTarget,
+  type CltSuiteOperation,
 } from './cltScorerCatalog';
 export { type KnownCltPersona, type CltPersonaEntry, CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
 export {
   CLT_PERSONAS,
   CLT_MAX_TURNS,
   CLT_MAX_TEST_CASES,
+  CLT_MAX_SAVED_TEST_CASES,
   isCltSpec,
   validateCltSpec,
   cltSpecToEphemeralInput,
+  cltSpecToCreateAndRunInput,
+  cltGenerateInput,
 } from './cltSpec';
 export {
   type CltIgnoredScorer,

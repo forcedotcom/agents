@@ -1,0 +1,33 @@
+{
+  "errorRepresentation": {
+    "errorCode": "SVC001",
+    "errorMessage": "Something went wrong. Contact your Salesforce admin.",
+    "retryable": false
+  },
+  "status": "FAILED",
+  "testCases": [
+    {
+      "subjectResponse": "{\"agentHandoffs\":[\"PFT_SOMA_Sub\"],\"completionReason\":\"GOAL_ACHIEVED\"}",
+      "testCaseId": "1W6RZ0000000001",
+      "testDataSet": [
+        {
+          "name": "Scenario",
+          "value": "Ask for a PFT check."
+        },
+        {
+          "name": "Expected Agent",
+          "value": "pft_checks"
+        }
+      ],
+      "testNumber": 1,
+      "testScorerResults": [
+        {
+          "scorerName": "Agent Handoff Evaluation"
+        },
+        {
+          "scorerName": "Task Resolution Evaluation"
+        }
+      ]
+    }
+  ]
+}

@@ -52,7 +52,17 @@ export type AgentPreviewInterface = {
 
 // The `type` discriminator for a ContextVariable, matching the preview API's
 // `Variable.type` enum (agent-api v1.1 OpenAPI schema `Variable`).
-export type ContextVariableType = 'Text' | 'Date' | 'DateTime' | 'Money' | 'Ref' | 'Boolean' | 'Number' | 'Object' | 'List' | 'Json';
+export type ContextVariableType =
+  | 'Text'
+  | 'Date'
+  | 'DateTime'
+  | 'Money'
+  | 'Ref'
+  | 'Boolean'
+  | 'Number'
+  | 'Object'
+  | 'List'
+  | 'Json';
 
 /**
  * A context/custom variable sent when starting a preview session or a message.
@@ -707,6 +717,36 @@ export type CltTestSpec = {
   testCases: CltTestCase[];
 };
 
+/**
+ * Options for `cltGenerateInput` (generate-and-run: AI writes the test cases, then the suite is saved and run).
+ * Names match the CLT spec where the field means the same thing.
+ */
+export type CltGenerateOptions = {
+  name: string;
+  /** Whole number over 0. The org's `MaxConversationTestCases` (default 250) caps it in Core. */
+  numberOfTestCases: number;
+  /** A published agent, resolved to its IDs. Exactly one of `agent` or `project`. */
+  agent?: { agentId: string; agentVersionId: string };
+  /** A draft agent. Exactly one of `agent` or `project`. */
+  project?: CltProject;
+  description?: string;
+  /** Guidance for the generator, for example "Focus on password reset requests." */
+  customInstructions?: string;
+  /** For example `en_US`. */
+  language?: string;
+  /** Scorer API keys or aliases. Omit to score with `task_resolution` only. A name the CLI doesn't know is a custom scorer. */
+  scorers?: string[];
+  /** As in the spec: Core's name or its alias, in any case. */
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  /** Subagents (topics) to generate test cases for. */
+  subagents?: string[];
+  contextVariables?: NgtContextVar[];
+  simulation?: CltSimulation;
+  /** `false` saves the suite without starting a run. Omitted: Core starts the run. */
+  forceRun?: boolean;
+};
+
 // Request (API) types the CLT converters produce. Field names match the Connect API inputs.
 
 /** Agent identity sent to the conversation-test endpoints, after `subjectName` is resolved. */
@@ -717,6 +757,8 @@ export type ConversationAgentTarget =
 export type ConversationTestScorerInput = {
   name: string;
   expectedValue?: string;
+  /** create-and-run only. `Custom` names a custom scorer by its API name; omitted means a built-in scorer. */
+  scorerType?: 'OOTB' | 'Custom';
 };
 
 export type ConversationTestCaseInput = {
@@ -729,6 +771,62 @@ export type ConversationTestCaseInput = {
 
 export type ConversationPreviewConfig = {
   excludedActionsFromSimulate: Array<{ subagent: string; actions: Array<{ name: string }> }>;
+};
+
+/** A test case in a create-and-run body. Unlike ephemeral-run, there's no `number`; results number cases in request order. */
+export type SavedConversationTestCaseInput = Omit<ConversationTestCaseInput, 'number'> & {
+  /** Core requires the same value on every test case. */
+  maxTurns?: number;
+};
+
+/** Body for `POST conversation-test-suites/create-and-run` (save a suite, then run it). */
+export type CreateAndRunConversationTestSuiteInput = ConversationAgentTarget & {
+  name: string;
+  description?: string;
+  testCases: SavedConversationTestCaseInput[];
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+  /** `false` saves the suite without starting a run. Defaults to true. */
+  forceRun?: boolean;
+};
+
+/** Body for `POST conversation-test-suites/generate-and-run` (generate test cases with AI, save, then run). */
+export type GenerateConversationTestSuiteInput = ConversationAgentTarget & {
+  name: string;
+  /** More than 0. The org's `MaxConversationTestCases` (default 250) caps it in Core. */
+  numberOfTestCases: number;
+  description?: string;
+  /** Guidance for the generator, for example "Focus on password reset requests." */
+  customInstructions?: string;
+  /** For example `en_US`. */
+  language?: string;
+  /** Scorer API keys. Core rejects `agent_handoff_match`, which needs an expected agent per test case. */
+  scorers?: string[];
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  /** Subagents (topics) to generate test cases for. */
+  subagents?: string[];
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+  /** `false` saves the suite without starting a run. Defaults to true. */
+  forceRun?: boolean;
+};
+
+/**
+ * Body for `POST test-suites/run` (run a saved suite). Without an agent, the suite's stored agent runs;
+ * `agentVersionId` alone runs another version of it.
+ */
+export type RunTestSuiteInput = {
+  testSuiteId: string;
+  agentId?: string;
+  agentVersionId?: string;
+  projectId?: string;
+  projectVersionId?: string;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
 };
 
 /** Body for `POST conversation-tests/ephemeral-run` (run without saving). */
@@ -1187,8 +1285,12 @@ export type ConversationTestResultsResponse = {
 };
 
 export type ConversationTestCaseResult = {
-  /** The 1-based `number` sent in the request. */
+  /** The 1-based `number` sent in the request. For a saved suite, the test case's position in the suite. */
   testNumber: number;
+  /** Saved-suite runs only. The run's copy of the test case, not the suite's test case ID. */
+  testCaseId?: string;
+  /** Saved-suite runs with `includeTestDataSet`: the test case's inputs, for example `Scenario` and `Success Criteria`. */
+  testDataSet?: Array<{ name: string; value?: string }>;
   /** JSON string: the simulated conversation (turns, topics, actions, completion reason). */
   subjectResponse?: string;
   testScorerResults?: Array<{ scorerName: string; scorerResponse?: string }>;
@@ -1200,6 +1302,35 @@ export type ConversationScorerOutcome = {
   status?: string;
   score?: number | string;
   reasoning?: string;
+};
+
+// Response types for the saved-suite run endpoints (`ConversationTester`).
+
+/** Status of a saved-suite run. `CREATED` and `IN_PROGRESS` aren't final. */
+export type ConversationRunStatus = 'CREATED' | 'IN_PROGRESS' | 'SUCCESS' | 'FAILED' | 'TERMINATED';
+
+/**
+ * Body returned by create-and-run, generate-and-run and test-suites/run. `runId` is null or missing when the
+ * run wasn't started: `forceRun: false`, or generate-and-run saved the suite but couldn't start the run
+ * (`statusMessage` says why).
+ */
+export type ConversationSuiteRunResponse = {
+  status: string;
+  statusMessage?: string;
+  /** Omitted by test-suites/run. */
+  testSuiteId?: string;
+  runId?: string | null;
+  /** generate-and-run only. */
+  generatedTestCaseCount?: number;
+};
+
+/** Body returned by `GET runs/{runId}`. */
+export type ConversationRunStatusResponse = {
+  status: ConversationRunStatus;
+  startTime?: string;
+  endTime?: string;
+  /** Only on a FAILED run with a message. */
+  errorRepresentation?: { errorCode?: string; errorMessage?: string; retryable?: boolean };
 };
 
 // Response and request types for the saved-suite lifecycle endpoints (`ConversationTester`).

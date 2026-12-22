@@ -145,3 +145,75 @@ Conversation-level scorer '%s' on test case %s isn't one this CLI knows. Sending
 # cltEvaluationModeIgnored
 
 `evaluationMode` applies only to saved conversation-level suites. It's ignored when running without saving.
+
+# cltTooManySavedTestCases
+
+Conversation-level test spec has %s test cases. A saved suite can have at most %s; split the cases across several specs.
+
+# cltLargeSavedSuite
+
+Conversation-level test spec has %s test cases, more than %s. Saving works, but it can take a minute or more, and the org's MaxConversationTestCases setting (default %s) may block deploying the suite as metadata later.
+
+# cltCustomScorerExpected
+
+Conversation-level scorer '%s' on test case %s isn't a built-in scorer, so it's sent as a custom scorer, and custom scorers don't take an `expected:` value. Remove `expected:`, or check the spelling if you meant a built-in scorer.
+
+# cltScorerRejectedTarget
+
+Conversation-level scorer '%s' on test case %s can't be used %s: Core accepts it but doesn't score it correctly. Use it %s.
+
+# cltScorerMissingDependency
+
+Conversation-level scorer '%s' on test case %s needs %s on the same test case. Without one, Core skips it.
+
+# cltTestCaseIdsIgnored
+
+Conversation-level test spec has test case `id`s, which are ignored when creating a suite; every test case is saved as a new one. To change a saved suite's test cases, use "agent test conversation update --suite-id".
+
+# cltScorerOperationNotSupported
+
+Conversation-level scorer '%s' on test case %s can only be used when %s.
+
+# cltScorerOperationNotSupported.actions
+
+- Remove the scorer from the spec, or set it in the suite's worksheet in Testing Center.
+
+# cltGenerateMissingName
+
+Specify a non-blank name for the generated test suite.
+
+# cltGenerateInvalidCount
+
+The number of test cases to generate must be a whole number greater than 0, not %s.
+
+# cltGenerateAgentIdentity
+
+Specify exactly one agent to generate test cases for: a published agent (agentId and agentVersionId) or a draft agent (projectId and projectVersionId).
+
+# cltGenerateScorerMissingName
+
+A scorer name for generated test cases is blank.
+
+# cltGenerateScorerNotSupported
+
+Scorer '%s' can't be used when generating test cases. It can only be used when %s.
+
+# cltGenerateScorerNotSupported.actions
+
+- Remove the scorer, or write the test cases yourself and save them with "agent test conversation create".
+
+# cltGenerateMissingDependency
+
+Scorer '%s' needs %s too. Without one, Core skips it.
+
+# cltGenerateUnknownPersona
+
+Persona '%s' isn't one this CLI knows (known: %s). Sending it anyway; Core validates it.
+
+# cltGenerateUnknownEvaluationMode
+
+Evaluation mode '%s' isn't one this CLI knows (known: %s). Sending it anyway; Core validates it.
+
+# cltGenerateContextVariableMissingName
+
+A context variable for generated test cases has a blank name.

@@ -13,10 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { readFileSync } from 'node:fs';
 import { expect } from 'chai';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
-import { Connection, SfError } from '@salesforce/core';
+import { Connection, Lifecycle, SfError } from '@salesforce/core';
+import { Duration } from '@salesforce/kit';
 import {
+  CONVERSATION_RUN_POLLING_EVENT,
   ConversationTester,
   normalizeConversationTestResults,
   parseConversationScorerResponse,
@@ -25,6 +28,20 @@ import { MaybeMock } from '../src/maybe-mock';
 import type { EphemeralConversationTestInput } from '../src/types';
 
 const MOCKS = 'test/mocks/conversationTester';
+
+/**
+ * The error jsforce throws for a Connect error body (`[{ errorCode, message }]`): `HttpApiError`, named after the
+ * error code, with no HTTP status.
+ */
+const connectError = (scenario: string, file: string): Error => {
+  const [body] = JSON.parse(readFileSync(`${MOCKS}/${scenario}/${file}`, 'utf8')) as Array<{
+    errorCode: string;
+    message: string;
+  }>;
+  return Object.assign(new Error(body.message), { name: body.errorCode, errorCode: body.errorCode, data: body });
+};
+const RUN_FILE = 'einstein_ai-testing_test-suites_run.json';
+const CREATE_FILE = 'einstein_ai-testing_conversation-test-suites_create-and-run.json';
 
 const ephemeralInput: EphemeralConversationTestInput = {
   agentId: '0XxRZ0000000001',
@@ -254,6 +271,295 @@ describe('ConversationTester', () => {
       expect(request.secondCall.args[1]).to.equal(
         `/einstein/ai-testing/run-history?agentId=${agentId}&testType=CONVERSATION_LEVEL&agentVersionId=0X9RZ0000000001&testSuiteId=${suiteId}&limit=5`
       );
+    });
+  });
+
+  describe('saved-suite runs', () => {
+    const runId = '3A2RZ0000000001';
+    const suiteId = '1W4RZ0000000001';
+    const rawHeaders = { 'X-Chatter-Entity-Encoding': 'false' };
+    const agent = { agentId: '0XxRZ0000000001', agentVersionId: '0X9RZ0000000001' };
+
+    it('createAndRun, generateAndRun and runTestSuite POST the body as is, asking for raw strings', async () => {
+      const started = { status: 'SUCCESS', testSuiteId: suiteId, runId };
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves(started);
+      const tester = new ConversationTester(connection);
+      const create = { ...agent, name: 'Returns', testCases: [{ conversationGoal: 'Return an item.', maxTurns: 5 }] };
+      const generate = { ...agent, name: 'Generated', numberOfTestCases: 3, scorers: ['task_resolution'] };
+
+      expect(await tester.createAndRun(create)).to.deep.equal(started);
+      expect(await tester.generateAndRun(generate)).to.deep.equal(started);
+      expect(await tester.runTestSuite({ testSuiteId: suiteId })).to.deep.equal(started);
+      expect(request.args).to.deep.equal([
+        ['POST', '/einstein/ai-testing/conversation-test-suites/create-and-run', create, rawHeaders],
+        ['POST', '/einstein/ai-testing/conversation-test-suites/generate-and-run', generate, rawHeaders],
+        ['POST', '/einstein/ai-testing/test-suites/run', { testSuiteId: suiteId }, rawHeaders],
+      ]);
+    });
+
+    it('getRunResults asks for raw strings and the test data set', async () => {
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({ status: 'IN_PROGRESS' });
+      expect(await new ConversationTester(connection).getRunResults(runId, { includeTestDataSet: true })).to.deep.equal(
+        { status: 'IN_PROGRESS', testCases: [] }
+      );
+      expect(request.firstCall.args).to.deep.equal([
+        'GET',
+        `/einstein/ai-testing/runs/${runId}/results?includeTestDataSet=true`,
+        undefined,
+        rawHeaders,
+      ]);
+    });
+
+    it('getRunResults returns a FAILED run with its test cases and scorers without results', async () => {
+      useMocks('savedRunFailed');
+      const results = await new ConversationTester(connection).getRunResults(runId);
+      expect(results.status).to.equal('FAILED');
+      expect(results.errorRepresentation?.errorCode).to.equal('SVC001');
+      expect(results.testCases[0].testNumber).to.equal(1);
+      expect(results.testCases[0].testDataSet).to.deep.include({ name: 'Expected Agent', value: 'pft_checks' });
+      expect(results.testCases[0].testScorerResults).to.deep.equal([
+        { scorerName: 'Agent Handoff Evaluation' },
+        { scorerName: 'Task Resolution Evaluation' },
+      ]);
+    });
+
+    it("turns Core's error for an unknown run into ConversationRunNotFoundError", async () => {
+      const npe = new SfError(
+        'Cannot invoke "ai.workbench.shared.models.AITestSuiteRunJob.getStatus()" because "runJob" is null',
+        'INTERNAL_SERVER_ERROR'
+      );
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(npe);
+      const tester = new ConversationTester(connection);
+
+      const statusError = await expectError(tester.getRunStatus(runId));
+      expect(statusError.name).to.equal('ConversationRunNotFoundError');
+      expect(statusError.message).to.include(runId);
+      expect((await expectError(tester.getRunResults(runId))).name).to.equal('ConversationRunNotFoundError');
+    });
+
+    it('passes other run errors through', async () => {
+      const error = new SfError('Session expired or invalid', 'INVALID_SESSION_ID');
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(error);
+      expect(await expectError(new ConversationTester(connection).getRunStatus(runId))).to.equal(error);
+    });
+
+    it('pollRun polls until the run is final and emits each status', async () => {
+      process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS = '1';
+      const statuses = [{ status: 'CREATED' }, { status: 'IN_PROGRESS' }, { status: 'FAILED', endTime: 'z' }];
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+      statuses.forEach((status, idx) => request.onCall(idx).resolves(status));
+      const events: unknown[] = [];
+      Lifecycle.getInstance().on(CONVERSATION_RUN_POLLING_EVENT, async (event) => {
+        events.push(event);
+      });
+      try {
+        expect(await new ConversationTester(connection).pollRun(runId)).to.deep.equal(statuses[2]);
+      } finally {
+        delete process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS;
+        Lifecycle.getInstance().removeAllListeners(CONVERSATION_RUN_POLLING_EVENT);
+      }
+      expect(request.callCount).to.equal(3);
+      expect(request.firstCall.args).to.deep.equal([
+        'GET',
+        `/einstein/ai-testing/runs/${runId}`,
+        undefined,
+        rawHeaders,
+      ]);
+      expect(events).to.deep.equal([
+        { runId, status: 'CREATED' },
+        { runId, status: 'IN_PROGRESS' },
+        { runId, status: 'FAILED' },
+      ]);
+    });
+
+    describe('pollRun', () => {
+      beforeEach(() => {
+        process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS = '1';
+      });
+      afterEach(() => {
+        delete process.env.SF_AGENT_TEST_POLLING_FREQUENCY_MS;
+      });
+      const serverError = (): Error => Object.assign(new Error('Something broke'), { name: 'INTERNAL_SERVER_ERROR' });
+
+      it('stops on any status other than NEW, CREATED or IN_PROGRESS, in any case', async () => {
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+        request.onCall(0).resolves({ status: 'new' });
+        request.onCall(1).resolves({ status: 'In_Progress' });
+        request.onCall(2).resolves({ status: 'CANCELLED' });
+        expect(await new ConversationTester(connection).pollRun(runId)).to.deep.equal({ status: 'CANCELLED' });
+        expect(request.callCount).to.equal(3);
+      });
+
+      it('retries a 5xx or a network error up to 2 times in a row', async () => {
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+        request.onCall(0).rejects(serverError());
+        request.onCall(1).rejects(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }));
+        request.onCall(2).resolves({ status: 'IN_PROGRESS' });
+        request.onCall(3).rejects(serverError());
+        request.onCall(4).resolves({ status: 'SUCCESS' });
+        expect(await new ConversationTester(connection).pollRun(runId)).to.deep.equal({ status: 'SUCCESS' });
+        expect(request.callCount).to.equal(5);
+      });
+
+      it('throws ConversationRunStatusFailedError after 2 retries, and at once for an error that is not transient', async () => {
+        const cause = serverError();
+        const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(cause);
+        const error = await expectError(new ConversationTester(connection).pollRun(runId));
+        expect(error.name).to.equal('ConversationRunStatusFailedError');
+        expect(error.message).to.include(runId).and.include('after 3 tries');
+        expect(error.cause).to.equal(cause);
+        expect(request.callCount).to.equal(3);
+
+        // PollingClient retries errors with this text until the timeout; pollRun's cap still holds.
+        request.reset();
+        request.rejects(new Error('socket hang up'));
+        expect((await expectError(new ConversationTester(connection).pollRun(runId))).name).to.equal(
+          'ConversationRunStatusFailedError'
+        );
+        expect(request.callCount).to.equal(3);
+
+        const npe = Object.assign(new Error('Cannot invoke "x" because "runJob" is null'), {
+          name: 'INTERNAL_SERVER_ERROR',
+        });
+        request.reset();
+        request.rejects(npe);
+        expect((await expectError(new ConversationTester(connection).pollRun(runId))).name).to.equal(
+          'ConversationRunNotFoundError'
+        );
+        expect(request.callCount).to.equal(1);
+      });
+
+      it('throws the polling timeout when the run is still going', async () => {
+        $$.SANDBOX.stub(MaybeMock.prototype, 'request').resolves({ status: 'IN_PROGRESS' });
+        const error = await expectError(
+          new ConversationTester(connection).pollRun(runId, { timeout: Duration.milliseconds(20) })
+        );
+        expect(error.name).to.equal('PollingClientTimeout');
+      });
+    });
+
+    it('createAndRun returns the new suite and run IDs', async () => {
+      useMocks('createAndRun');
+      const response = await new ConversationTester(connection).createAndRun({
+        ...agent,
+        name: 'Returns',
+        testCases: [{ conversationGoal: 'Return an item.' }],
+      });
+      expect(response).to.deep.include({ status: 'SUCCESS', testSuiteId: suiteId, runId });
+    });
+
+    it('generateAndRun returns a saved suite without a run, not an error', async () => {
+      useMocks('generateNoRun');
+      const response = await new ConversationTester(connection).generateAndRun({
+        ...agent,
+        name: 'Generated',
+        numberOfTestCases: 1,
+        forceRun: false,
+      });
+      expect(response.testSuiteId).to.equal(suiteId);
+      expect(response).to.not.have.property('runId');
+      expect(response.statusMessage).to.include('Test run was not started');
+    });
+
+    it('getRunResults lists an in-progress run with its scorers and no results', async () => {
+      useMocks('runInProgress');
+      const results = await new ConversationTester(connection).getRunResults(runId);
+      expect(results.status).to.equal('IN_PROGRESS');
+      expect(results.testCases.map((tc) => tc.testNumber)).to.deep.equal([1, 2]);
+      expect(results.testCases[0].testScorerResults?.every((scorer) => scorer.scorerResponse === undefined)).to.be.true;
+    });
+  });
+
+  describe('saved-suite run errors', () => {
+    const suiteId = '1W4RZ0000000001';
+    const runId = '3A2RZ0000000001';
+
+    it('runTestSuite turns a 404 for the suite into ConversationSuiteNotFoundError with the suite ID', async () => {
+      const cause = connectError('suiteNotFound', RUN_FILE);
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(cause);
+      const error = await expectError(new ConversationTester(connection).runTestSuite({ testSuiteId: suiteId }));
+      expect(error.name).to.equal('ConversationSuiteNotFoundError');
+      expect(error.message).to.include(suiteId);
+      expect(error.actions?.join('\n')).to.include('agent test conversation list');
+      expect(error.cause).to.equal(cause);
+    });
+
+    it('takes the suite ID from the message when the caller has none', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('suiteNotFound', RUN_FILE));
+      const error = await expectError(
+        new ConversationTester(connection).createAndRun({ agentId: 'a', agentVersionId: 'v', name: 'n', testCases: [] })
+      );
+      expect(error.name).to.equal('ConversationSuiteNotFoundError');
+      expect(error.message).to.include('1W4RZ0000000009');
+    });
+
+    it('leaves the suite ID out of a run-in-progress error from createAndRun, which has none yet', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('runAlreadyInProgress', RUN_FILE));
+      const error = await expectError(
+        new ConversationTester(connection).createAndRun({ agentId: 'a', agentVersionId: 'v', name: 'n', testCases: [] })
+      );
+      expect(error.name).to.equal('ConversationRunInProgressNewSuiteError');
+      expect(error.message).to.not.include('suite .');
+      expect(error.actions?.join('\n')).to.not.match(/--suite-id\s*$/m);
+    });
+
+    it('runTestSuite turns a 400 for a run in progress into ConversationRunInProgressError', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('runAlreadyInProgress', RUN_FILE));
+      const error = await expectError(new ConversationTester(connection).runTestSuite({ testSuiteId: suiteId }));
+      expect(error.name).to.equal('ConversationRunInProgressError');
+      expect(error.message).to.include(suiteId);
+      expect(error.actions?.join('\n')).to.include(`retrieve --suite-id ${suiteId}`);
+    });
+
+    it('runTestSuite turns an agent without its version into ConversationAgentVersionRequiredError', async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('agentVersionRequired', RUN_FILE));
+      const error = await expectError(
+        new ConversationTester(connection).runTestSuite({ testSuiteId: suiteId, agentId: '0XxRZ0000000001' })
+      );
+      expect(error.name).to.equal('ConversationAgentVersionRequiredError');
+    });
+
+    it("createAndRun and generateAndRun turn other 400s into ConversationTestRejectedError with Core's message", async () => {
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(connectError('customScorerRejected', CREATE_FILE));
+      const tester = new ConversationTester(connection);
+      const input = { agentId: 'a', agentVersionId: 'v', name: 'n' };
+      for (const promise of [
+        tester.createAndRun({ ...input, testCases: [{ conversationGoal: 'g' }] }),
+        tester.generateAndRun({ ...input, numberOfTestCases: 1 }),
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        const error = await expectError(promise);
+        expect(error.name).to.equal('ConversationTestRejectedError');
+        expect(error.message).to.include("Custom scorer 'No_Such_Custom' doesn't exist.");
+      }
+    });
+
+    it('reads the HTTP status when the error has one', async () => {
+      const cause = Object.assign(new Error('Test suite not found for workbook: x'), { statusCode: 404 });
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(cause);
+      const error = await expectError(new ConversationTester(connection).runTestSuite({ testSuiteId: suiteId }));
+      expect(error.name).to.equal('ConversationSuiteNotFoundError');
+    });
+
+    it('passes through a message that only looks like a known one when the status differs, and other 5xx errors', async () => {
+      const notFound = Object.assign(new Error('Test suite not found for workbook: x'), { name: 'BAD_REQUEST' });
+      const serverError = Object.assign(new Error('Something broke'), { name: 'INTERNAL_SERVER_ERROR' });
+      const request = $$.SANDBOX.stub(MaybeMock.prototype, 'request');
+      request.onFirstCall().rejects(notFound).onSecondCall().rejects(serverError).onThirdCall().rejects('not an error');
+      const tester = new ConversationTester(connection);
+      expect((await expectError(tester.runTestSuite({ testSuiteId: suiteId }))).name).to.equal(
+        'ConversationTestRejectedError'
+      );
+      expect(await expectError(tester.getRunStatus(runId))).to.equal(serverError);
+      expect((await expectError(tester.getRunStatus(runId))).name).to.equal('not an error');
+    });
+
+    it('passes a 400 from getRunStatus and getRunResults through, since they submit nothing', async () => {
+      const badId = Object.assign(new Error('Invalid id: 3A2'), { name: 'BAD_REQUEST' });
+      $$.SANDBOX.stub(MaybeMock.prototype, 'request').rejects(badId);
+      const tester = new ConversationTester(connection);
+      expect(await expectError(tester.getRunStatus('3A2'))).to.equal(badId);
+      expect(await expectError(tester.getRunResults('3A2'))).to.equal(badId);
     });
   });
 });

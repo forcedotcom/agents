@@ -24,24 +24,11 @@ import type {
   ConversationTestCasesResponse,
   SavedConversationTestCase,
 } from './types';
-import { CltScorerCatalog, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
-import { bareContextVariableName } from './cltSpec';
+import { CltScorerCatalog, EXPECTED_VALUE_FIELDS, cltScorerApiName, type KnownCltScorerName } from './cltScorerCatalog';
+import { bareContextVariableName, toSavedExpectedValue } from './cltSpec';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/agents', 'cltSuite');
-
-/**
- * Saved-suite columns that hold a scorer's per-test-case `expected` value. A saved suite has its scorers
- * at the suite level; only these three keep an expected value on each test case that the API reads and writes.
- */
-const EXPECTED_VALUE_FIELDS = {
-  // eslint-disable-next-line camelcase
-  acceptance_criteria: 'successCriteria',
-  // eslint-disable-next-line camelcase
-  topic_sequence_match: 'expectedSubagents',
-  // eslint-disable-next-line camelcase
-  action_sequence_match: 'expectedActions',
-} as const satisfies Partial<Record<KnownCltScorerName, keyof SavedConversationTestCase>>;
 
 type ExpectedValueScorer = keyof typeof EXPECTED_VALUE_FIELDS;
 type ExpectedValueField = (typeof EXPECTED_VALUE_FIELDS)[ExpectedValueScorer];
@@ -268,20 +255,21 @@ const toSpecTestCase = (testCase: SavedConversationTestCase, scorerNames: KnownC
 // Spec → changes
 // ---------------------------------------------------------------------------
 
-/** The PATCH fields a spec test case describes. Expected values are `''` when the spec has no such scorer. */
+/**
+ * The PATCH fields a spec test case describes. Expected values are `''` when the spec has no such scorer, and
+ * list values are in the form create-and-run saves (`toSavedExpectedValue`).
+ */
 const toChangeFields = (
   testCase: CltTestCase
 ): Required<Pick<ConversationTestCaseChangeFields, 'conversationGoal' | ExpectedValueField | 'contextVariables'>> &
   Pick<ConversationTestCaseChangeFields, 'connections'> => {
-  const expected = (field: ExpectedValueField): string =>
-    testCase.scorers?.find((scorer) => {
-      const apiName = cltScorerApiName(scorer.name);
-      return (
-        apiName !== undefined &&
-        apiName in EXPECTED_VALUE_FIELDS &&
-        EXPECTED_VALUE_FIELDS[apiName as ExpectedValueScorer] === field
-      );
-    })?.expected ?? '';
+  const expected = (field: ExpectedValueField): string => {
+    const scorer = (Object.keys(EXPECTED_VALUE_FIELDS) as ExpectedValueScorer[]).find(
+      (name) => EXPECTED_VALUE_FIELDS[name] === field
+    )!;
+    const value = testCase.scorers?.find((s) => cltScorerApiName(s.name) === scorer)?.expected;
+    return value === undefined ? '' : toSavedExpectedValue(scorer, value);
+  };
   return {
     conversationGoal: testCase.conversationGoal,
     successCriteria: expected('successCriteria'),
@@ -347,7 +335,10 @@ const changedFields = (
 
   (Object.entries(EXPECTED_VALUE_FIELDS) as Array<[ExpectedValueScorer, ExpectedValueField]>).forEach(
     ([scorer, field]) => {
-      if (desired[field] !== (current[field] ?? '')) {
+      // Compare in the saved form, so `Returns, Billing` matches a saved `["Returns","Billing"]`. The saved value
+      // is raw (GET test-cases sends `X-Chatter-Entity-Encoding: false`), so it isn't decoded.
+      const saved = current[field] ? toSavedExpectedValue(scorer, current[field]) : '';
+      if (desired[field] !== saved) {
         fields.push(`scorers.${scorer}`);
         testCase[field] = desired[field];
       }
