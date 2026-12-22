@@ -11,7 +11,7 @@
 <li><a href="../modules/cltScorerCatalog.html">cltScorerCatalog</a></li>
 <li><a href="" aria-current="page">KnownCltScorerName</a></li></ul>
 <h1>Type Alias KnownCltScorerName</h1></div>
-<div class="tsd-signature"><span class="tsd-kind-type-alias">KnownCltScorerName</span><span class="tsd-signature-symbol">:</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;task_resolution&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;acceptance_criteria&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;topic_sequence_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;action_sequence_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;agent_handoff_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;displayed_actions_assertion&quot;</span></div>
+<div class="tsd-signature"><span class="tsd-kind-type-alias">KnownCltScorerName</span><span class="tsd-signature-symbol">:</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;task_resolution&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;acceptance_criteria&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;topic_sequence_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;action_sequence_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;agent_handoff_match&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;displayed_actions_assertion&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;agent_improvement_cta&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Scorers the CLI knows for conversation-level tests (CLT), keyed by the API key the CLI sends.
 A spec uses the API key, so a scorer copied from a Connect API payload works as is. <code>aliases</code> lists
 other names a spec can use: the UI's name in snake case, such as <code>success_criteria</code> for
@@ -31,14 +31,17 @@ A scorer whose <code>targets</code> don't include the run's target gets a warnin
 <p>Org gates still apply on the server: <code>acceptance_criteria</code> needs
 <code>com.salesforce.agentforce.testing.center.acceptanceCriteria</code>, and <code>displayed_actions_assertion</code> needs
 scoring for CLT enabled. The CLI can't read gates, so a closed gate surfaces as Core's error.</p>
-<p><code>agent_handoff_match</code> is in the wizard but has no targets: Core accepts it, but neither endpoint scores
-it correctly in 264. ephemeral-run reads a <code>handoffAgent</code> field that Platform Metabolism never writes, so
-it always fails, and create-and-run doesn't save the expected agent. Because the verdict is quietly wrong,
-it's the one scorer the CLI rejects. Turn it on when Core fixes them.</p>
+<p><code>agent_handoff_match</code> (SOMA: the expected sub-agent) is rejected when running without saving: ephemeral-run
+reads a <code>handoffAgent</code> field that Platform Metabolism never writes, so the verdict is always a quietly wrong
+Fail. Create-and-run stores the expected agent and scores it (sent as a JSON list, <code>[&quot;Sales_Agent&quot;]</code>; a bare name
+fails the run with SVC001), so its <code>operations</code> is <code>create</code>: GET and PATCH test-cases can't read or set it
+(W-25303097), and generate-and-run rejects it in Core.</p>
+<p><code>agent_improvement_cta</code> returns suggestion text, not a verdict, and Core skips it unless the test case also
+has <code>task_resolution</code> or <code>acceptance_criteria</code> (<code>requiresOneOf</code>).</p>
 <p>No Connect API returns this list today; update it when the wizard's CLT scorer list changes.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/cltScorerCatalog.ts#L65">cltScorerCatalog.ts:65</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/cltScorerCatalog.ts#L77">cltScorerCatalog.ts:77</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

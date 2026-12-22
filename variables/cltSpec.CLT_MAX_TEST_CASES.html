@@ -12,12 +12,12 @@
 <li><a href="" aria-current="page">CLT_MAX_TEST_CASES</a></li></ul>
 <h1>Variable CLT_MAX_TEST_CASES<code class="tsd-tag">Const</code></h1></div>
 <div class="tsd-signature"><span class="tsd-kind-variable">CLT_MAX_TEST_CASES</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">250</span></div>
-<div class="tsd-comment tsd-typography"><p>Most test cases in one spec. Core's saved-suite limit (<code>getMaxConversationGoalsPerSuite</code>) is 250. A run
-without saving allows 10, or 250 with the org's devagentenhancement gate; the CLI can't read the gate, so
-that lower limit is left to the server. More cases than this get a warning.</p>
+<div class="tsd-comment tsd-typography"><p>Test cases in one spec before a warning. The org's <code>MaxConversationTestCases</code> (default 250) caps generated
+suites and metadata deploys of saved suites. A run without saving allows 10, or 250 with the org's
+devagentenhancement gate; the CLI can't read either, so those limits are left to the server.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/cltSpec.ts#L76">cltSpec.ts:76</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/cltSpec.ts#L93">cltSpec.ts:93</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

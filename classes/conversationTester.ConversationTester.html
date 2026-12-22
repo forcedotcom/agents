@@ -22,7 +22,7 @@
 <code>await tester.patchTestCases(suiteId, [{ changeType: 'UPDATE', testCaseId, testCase: { expectedActions: '[&quot;Cancel_Order&quot;]' } }]);</code></p>
 </div></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L69">conversationTester.ts:69</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L132">conversationTester.ts:132</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -34,12 +34,18 @@
 </div></section>
 <section class="tsd-index-section">
 <h3 class="tsd-index-heading tsd-anchor-link" id="methods">Methods<a href="#methods" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-index-list"><a href="#deletetestsuite" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>delete<wbr/>Test<wbr/>Suite</span></a>
+<div class="tsd-index-list"><a href="#createandrun" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>create<wbr/>And<wbr/>Run</span></a>
+<a href="#deletetestsuite" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>delete<wbr/>Test<wbr/>Suite</span></a>
+<a href="#generateandrun" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>generate<wbr/>And<wbr/>Run</span></a>
 <a href="#getrunhistory" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>History</span></a>
+<a href="#getrunresults" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>Results</span></a>
+<a href="#getrunstatus" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>Status</span></a>
 <a href="#gettestcases" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Test<wbr/>Cases</span></a>
 <a href="#listtestsuites" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>list<wbr/>Test<wbr/>Suites</span></a>
 <a href="#patchtestcases" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>patch<wbr/>Test<wbr/>Cases</span></a>
+<a href="#pollrun" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>poll<wbr/>Run</span></a>
 <a href="#runephemeral" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>run<wbr/>Ephemeral</span></a>
+<a href="#runtestsuite" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>run<wbr/>Test<wbr/>Suite</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="constructors-1">Constructors<a href="#constructors-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
@@ -56,10 +62,28 @@
 <li><span><span class="tsd-kind-parameter">connection</span>: <span class="tsd-signature-type">Connection</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">ConversationTester</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L72">conversationTester.ts:72</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L135">conversationTester.ts:135</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="createandrun"><span>create<wbr/>And<wbr/>Run</span><a href="#createandrun" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="createandrun-1"><span class="tsd-kind-call-signature">createAndRun</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">input</span><span class="tsd-signature-symbol">:</span> <a href="../types/types.CreateAndRunConversationTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">CreateAndRunConversationTestSuiteInput</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#createandrun-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Saves a conversation-level suite and starts a run, unless <code>forceRun</code> is false. Build the body with
+<code>cltSpecToCreateAndRunInput</code>. A rejected body throws <code>ConversationTestRejectedError</code> with Core's message
+(see <code>classifyRunError</code>); nothing is saved.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">input</span>: <a href="../types/types.CreateAndRunConversationTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">CreateAndRunConversationTestSuiteInput</a></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><p>The new suite's ID and the run ID (<code>runId</code> is null when the run wasn't started).</p>
+<aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L233">conversationTester.ts:233</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="deletetestsuite"><span>delete<wbr/>Test<wbr/>Suite</span><a href="#deletetestsuite" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -74,7 +98,25 @@
 <li><span><span class="tsd-kind-parameter">testSuiteId</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.DeleteTestSuiteResponse.html" class="tsd-signature-type tsd-kind-type-alias">DeleteTestSuiteResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L158">conversationTester.ts:158</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L221">conversationTester.ts:221</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="generateandrun"><span>generate<wbr/>And<wbr/>Run</span><a href="#generateandrun" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="generateandrun-1"><span class="tsd-kind-call-signature">generateAndRun</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">input</span><span class="tsd-signature-symbol">:</span> <a href="../types/types.GenerateConversationTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">GenerateConversationTestSuiteInput</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#generateandrun-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Generates test cases with AI, saves them as a suite and starts a run, unless <code>forceRun</code> is false.</p>
+<p>If the suite is saved but the run can't start, Core still returns <code>status: &quot;SUCCESS&quot;</code>, without a <code>runId</code>;
+<code>statusMessage</code> says why. That isn't an error; check <code>runId</code> before polling. Build the body with
+<code>cltGenerateInput</code>. Errors are classified as for <code>createAndRun</code>.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">input</span>: <a href="../types/types.GenerateConversationTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">GenerateConversationTestSuiteInput</a></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L247">conversationTester.ts:247</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getrunhistory"><span>get<wbr/>Run<wbr/>History</span><a href="#getrunhistory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -89,7 +131,48 @@
 <li><span><span class="tsd-kind-parameter">query</span>: <a href="../types/types.RunHistoryQuery.html" class="tsd-signature-type tsd-kind-type-alias">RunHistoryQuery</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.RunHistoryResponse.html" class="tsd-signature-type tsd-kind-type-alias">RunHistoryResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L164">conversationTester.ts:164</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L360">conversationTester.ts:360</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="getrunresults"><span>get<wbr/>Run<wbr/>Results</span><a href="#getrunresults" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="getrunresults-1"><span class="tsd-kind-call-signature">getRunResults</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">runId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">includeTestDataSet</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationTestResultsResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationTestResultsResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#getrunresults-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Gets a saved-suite run's results. Test cases are listed while the run is in progress (scorers without a
+<code>scorerResponse</code> haven't finished) and after it fails (when one scorer fails, none of the scorers has a
+result). Match them to the suite by <code>testNumber</code>; <code>testCaseId</code> is the run's copy.</p>
+<p>Asks the server for raw strings, so <code>subjectResponse</code> and <code>scorerResponse</code> are plain JSON strings. An unknown
+run ID throws <code>ConversationRunNotFoundError</code>; other errors are thrown as Core returns them.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">runId</span>: <span class="tsd-signature-type">string</span></span></li>
+<li><span><span class="tsd-kind-parameter">options</span>: <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">includeTestDataSet</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol"> = {}</span></span>
+<ul class="tsd-parameters">
+<li class="tsd-parameter">
+<h5><code class="tsd-tag">Optional</code><span class="tsd-kind-property">includeTestDataSet</span><span class="tsd-signature-symbol">?: </span><span class="tsd-signature-type">boolean</span></h5>
+<div class="tsd-comment tsd-typography"><p>Also return each test case's inputs (<code>testDataSet</code>).</p>
+</div></li></ul></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationTestResultsResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationTestResultsResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L287">conversationTester.ts:287</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="getrunstatus"><span>get<wbr/>Run<wbr/>Status</span><a href="#getrunstatus" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="getrunstatus-1"><span class="tsd-kind-call-signature">getRunStatus</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">runId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationRunStatusResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationRunStatusResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#getrunstatus-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Gets a saved-suite run's status. An unknown run ID throws <code>ConversationRunNotFoundError</code>; other errors
+(for example a 400 for a malformed ID) are thrown as Core returns them.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">runId</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationRunStatusResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationRunStatusResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L270">conversationTester.ts:270</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="gettestcases"><span>get<wbr/>Test<wbr/>Cases</span><a href="#gettestcases" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -106,7 +189,7 @@ isn't found or isn't conversation-level) is thrown as is.</p>
 <li><span><span class="tsd-kind-parameter">testSuiteId</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationTestCasesResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationTestCasesResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L119">conversationTester.ts:119</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L182">conversationTester.ts:182</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="listtestsuites"><span>list<wbr/>Test<wbr/>Suites</span><a href="#listtestsuites" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -123,7 +206,7 @@ isn't found or isn't conversation-level) is thrown as is.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.AiTestSuiteSummary.html" class="tsd-signature-type tsd-kind-type-alias">AiTestSuiteSummary</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L107">conversationTester.ts:107</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L170">conversationTester.ts:170</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="patchtestcases"><span>patch<wbr/>Test<wbr/>Cases</span><a href="#patchtestcases" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -141,7 +224,35 @@ request; after that, a change that fails is returned with <code>status: &quot;FA
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.PatchConversationTestCasesResponse.html" class="tsd-signature-type tsd-kind-type-alias">PatchConversationTestCasesResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><p>One result per change, in request order.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L140">conversationTester.ts:140</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L203">conversationTester.ts:203</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="pollrun"><span>poll<wbr/>Run</span><a href="#pollrun" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="pollrun-1"><span class="tsd-kind-call-signature">pollRun</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">runId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">__namedParameters</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">timeout</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Duration</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationRunStatusResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationRunStatusResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#pollrun-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Polls a saved-suite run until it's final, emitting <code>CONVERSATION_RUN_POLLING_EVENT</code> with <code>{ runId, status }</code>
+on each poll. Final is any status other than NEW, CREATED or IN_PROGRESS, in any case: SUCCESS, FAILED,
+TERMINATED, or a status a later Core release adds. Set <code>SF_AGENT_TEST_POLLING_FREQUENCY_MS</code> to change the
+interval (default 5 seconds).</p>
+<p>A poll that fails with a 5xx or a network error is retried on the next interval, up to 2 times in a row; the
+run keeps going on the server meanwhile. After that, <code>ConversationRunStatusFailedError</code> is thrown, with the
+last error as its <code>cause</code>. Other errors, such as <code>ConversationRunNotFoundError</code>, stop polling at once.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">runId</span>: <span class="tsd-signature-type">string</span></span></li>
+<li><span><span class="tsd-kind-parameter">__namedParameters</span>: <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">timeout</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Duration</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationRunStatusResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationRunStatusResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><p>The final status. Get the results with <code>getRunResults</code>.</p>
+
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-throws">
+<h4 class="tsd-anchor-link" id="throws">Throws<a href="#throws" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>The polling client's timeout error (<code>PollingClientTimeout</code>) when <code>timeout</code> passes first; the run keeps
+going on the server.</p>
+</div></div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L313">conversationTester.ts:313</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="runephemeral"><span>run<wbr/>Ephemeral</span><a href="#runephemeral" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -150,7 +261,7 @@ request; after that, a change that fails is returned with <code>status: &quot;FA
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Runs conversation tests without saving a suite, and waits for the results.</p>
 <p>The endpoint reports rejected input as HTTP 200 with <code>status: &quot;Failed&quot;</code> and no test cases;
-that case, and an empty response body, throw <code>ConversationTestRejected</code> with the server's message. A <code>Failed</code> run that
+that case, and an empty response body, throw <code>ConversationTestRejectedError</code> with the server's message. A <code>Failed</code> run that
 has test cases (for example, the agent failed mid-conversation) is returned so the caller
 can report each case.</p>
 </div>
@@ -163,7 +274,24 @@ can report each case.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationTestResultsResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationTestResultsResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><p>The run results, with HTML entities decoded in the JSON-string fields.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/863d24676fc5c062a0c428a4d2fd9adb7c599a24/src/conversationTester.ts#L87">conversationTester.ts:87</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L150">conversationTester.ts:150</a></li></ul></aside></div></li></ul></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="runtestsuite"><span>run<wbr/>Test<wbr/>Suite</span><a href="#runtestsuite" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<ul class="tsd-signatures">
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="runtestsuite-1"><span class="tsd-kind-call-signature">runTestSuite</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">input</span><span class="tsd-signature-symbol">:</span> <a href="../types/types.RunTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">RunTestSuiteInput</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#runtestsuite-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Starts a run of a saved suite. Throws <code>ConversationSuiteNotFoundError</code> for an unknown suite,
+<code>ConversationRunInProgressError</code> when a run is already going (or the suite has nothing to run), and
+<code>ConversationAgentVersionRequiredError</code> for <code>agentId</code> without <code>agentVersionId</code>.</p>
+</div>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">input</span>: <a href="../types/types.RunTestSuiteInput.html" class="tsd-signature-type tsd-kind-type-alias">RunTestSuiteInput</a></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../types/types.ConversationSuiteRunResponse.html" class="tsd-signature-type tsd-kind-type-alias">ConversationSuiteRunResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/conversationTester.ts#L259">conversationTester.ts:259</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -180,7 +308,7 @@ can report each case.</p>
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Constructors</summary>
 <div><a href="#constructor"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Constructor"><use href="../assets/icons.svg#icon-512"></use></svg><span>constructor</span></a></div></details>
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Methods</summary>
-<div><a href="#deletetestsuite"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>delete<wbr/>Test<wbr/>Suite</span></a><a href="#getrunhistory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>History</span></a><a href="#gettestcases"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Test<wbr/>Cases</span></a><a href="#listtestsuites"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>list<wbr/>Test<wbr/>Suites</span></a><a href="#patchtestcases"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>patch<wbr/>Test<wbr/>Cases</span></a><a href="#runephemeral"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>run<wbr/>Ephemeral</span></a></div></details></div></details></div>
+<div><a href="#createandrun"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>create<wbr/>And<wbr/>Run</span></a><a href="#deletetestsuite"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>delete<wbr/>Test<wbr/>Suite</span></a><a href="#generateandrun"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>generate<wbr/>And<wbr/>Run</span></a><a href="#getrunhistory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>History</span></a><a href="#getrunresults"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>Results</span></a><a href="#getrunstatus"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Run<wbr/>Status</span></a><a href="#gettestcases"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Test<wbr/>Cases</span></a><a href="#listtestsuites"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>list<wbr/>Test<wbr/>Suites</span></a><a href="#patchtestcases"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>patch<wbr/>Test<wbr/>Cases</span></a><a href="#pollrun"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>poll<wbr/>Run</span></a><a href="#runephemeral"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>run<wbr/>Ephemeral</span></a><a href="#runtestsuite"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>run<wbr/>Test<wbr/>Suite</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">@salesforce/agents</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
