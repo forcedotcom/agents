@@ -1,3 +1,12 @@
+# [2.10.0](https://github.com/forcedotcom/agents/compare/2.9.1...2.10.0) (2026-12-22)
+
+
+### Features
+
+* CLT saved-suite create, generate and run in the library @W-24861400@ ([#425](https://github.com/forcedotcom/agents/issues/425)) ([5ad92b3](https://github.com/forcedotcom/agents/commit/5ad92b346eed0d2073cf268677afbb0aa6f18d8f)), closes [plugin-agent#537](https://github.com/plugin-agent/issues/537)
+
+
+
 ## [2.9.1](https://github.com/forcedotcom/agents/compare/2.9.0...2.9.1) (2026-12-20)
 
 
