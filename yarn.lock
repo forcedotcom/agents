@@ -971,10 +971,10 @@
   resolved "https://registry.yarnpkg.com/@salesforce/prettier-config/-/prettier-config-0.0.5.tgz#ed18e79a7096ecd48b5c3bf6c0313010a0270555"
   integrity sha512-inVWAPcL0Ryv8Dfyvm3eYB6lUl8zgEEFHMsTgshcLL+Vx396UAcuU8MsGOSnDD7dQ7pBNjfRVojF+312E9Q7mw==
 
-"@salesforce/source-deploy-retrieve@^13.17.0":
-  version "13.17.0"
-  resolved "https://registry.yarnpkg.com/@salesforce/source-deploy-retrieve/-/source-deploy-retrieve-13.17.0.tgz#ec4f4ec30334b1dacd516bfe4d166d42ba07460f"
-  integrity sha512-kQkXjoMG1a3f93d2w48CVuA4nlAOtveOyME3WlioPPHqeZBufT5QeYVo696wKS7cYAfpBk81wTV5CGxixF97wg==
+"@salesforce/source-deploy-retrieve@^13.19.0":
+  version "13.19.0"
+  resolved "https://registry.yarnpkg.com/@salesforce/source-deploy-retrieve/-/source-deploy-retrieve-13.19.0.tgz#c5e0d184b8c1690ff3e3ad9d514679b39cedc528"
+  integrity sha512-ot5WwkJtA0fDN5mvrAFb9NGpajFsAJBtSn+80xqQYRo39RG3zZIigWCxbdCTO+n1TLVxOANJP8kUI0zF0fMaqQ==
   dependencies:
     "@salesforce/core" "^9.6.0"
     "@salesforce/kit" "^4.0.9"
