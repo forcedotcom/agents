@@ -19,6 +19,7 @@ import { FileProperties } from '@salesforce/source-deploy-retrieve';
 import { type ApexLog } from '@salesforce/types/tooling';
 import { metric } from './utils';
 import type { NgtScorerName } from './ngtScorerCatalog';
+import type { CltScorerName } from './cltScorerCatalog';
 
 // ====================================================
 //     Compilation API exit codes
@@ -51,7 +52,17 @@ export type AgentPreviewInterface = {
 
 // The `type` discriminator for a ContextVariable, matching the preview API's
 // `Variable.type` enum (agent-api v1.1 OpenAPI schema `Variable`).
-export type ContextVariableType = 'Text' | 'Date' | 'DateTime' | 'Money' | 'Ref' | 'Boolean' | 'Number' | 'Object' | 'List' | 'Json';
+export type ContextVariableType =
+  | 'Text'
+  | 'Date'
+  | 'DateTime'
+  | 'Money'
+  | 'Ref'
+  | 'Boolean'
+  | 'Number'
+  | 'Object'
+  | 'List'
+  | 'Json';
 
 /**
  * A context/custom variable sent when starting a preview session or a message.
@@ -636,6 +647,197 @@ export type NgtTestSpec =
       testCases: NgtPromptTestCase[];
     };
 
+// ====================================================
+//    Conversation-Level Test (CLT) Types
+// ====================================================
+
+// Authoring (YAML) types for CLT specs. A spec is CLT when `testScope` is `CONVERSATION_LEVEL`.
+
+/**
+ * Simulated-user persona: Core `ConversationPersonas` in 264. Open, like `CltScorerName`, so a persona from a
+ * newer Core release type-checks; `validateCltSpec` warns about values it doesn't know.
+ */
+export type ConversationPersona =
+  | 'DEFAULT'
+  | 'FRUSTRATED'
+  | 'DISTRACTED_DAD'
+  | 'ACCENT'
+  | (string & NonNullable<unknown>);
+
+/** Saved-suite evaluation mode (`TEXT` or `TEXT_VOICE` in 264). Not accepted when running without saving. */
+export type ConversationEvaluationMode = 'TEXT' | 'TEXT_VOICE' | (string & NonNullable<unknown>);
+
+/** A draft (not yet published) agent, identified by its project and project version. */
+export type CltProject = {
+  projectId: string;
+  projectVersionId: string;
+};
+
+export type CltTestCaseScorer = {
+  name: CltScorerName;
+  expected?: string;
+};
+
+export type CltConnections = {
+  /** One of the agent's connection types, for example `Messaging`. */
+  surfaceType: string;
+};
+
+export type CltTestCase = {
+  /** ID of the test case in a saved suite. Written by retrieve, read by update; not sent when running. */
+  id?: string;
+  conversationGoal: string;
+  contextVariables?: NgtContextVar[];
+  connections?: CltConnections;
+  /** Omit to score with `task_resolution` only (the server default). */
+  scorers?: CltTestCaseScorer[];
+};
+
+export type CltSimulation = {
+  enabled?: boolean;
+  excludedActions?: Array<{ subagent: string; actions: string[] }>;
+};
+
+export type CltTestSpec = {
+  name: string;
+  description?: string;
+  testScope: 'CONVERSATION_LEVEL';
+  subjectType?: 'AGENT';
+  /** Published agent API name. Exactly one of `subjectName` or `project`. */
+  subjectName?: string;
+  subjectVersion?: string;
+  /** Draft agent. Exactly one of `subjectName` or `project`. */
+  project?: CltProject;
+  /** Core's name or its alias (`DISTRACTED` → `DISTRACTED_DAD`). Case-insensitive; sent upper-case. */
+  persona?: ConversationPersona;
+  /** One limit for the whole suite. */
+  maxTurns?: number;
+  evaluationMode?: ConversationEvaluationMode;
+  simulation?: CltSimulation;
+  testCases: CltTestCase[];
+};
+
+/**
+ * Options for `cltGenerateInput` (generate-and-run: AI writes the test cases, then the suite is saved and run).
+ * Names match the CLT spec where the field means the same thing.
+ */
+export type CltGenerateOptions = {
+  name: string;
+  /** Whole number over 0. The org's `MaxConversationTestCases` (default 250) caps it in Core. */
+  numberOfTestCases: number;
+  /** A published agent, resolved to its IDs. Exactly one of `agent` or `project`. */
+  agent?: { agentId: string; agentVersionId: string };
+  /** A draft agent. Exactly one of `agent` or `project`. */
+  project?: CltProject;
+  description?: string;
+  /** Guidance for the generator, for example "Focus on password reset requests." */
+  customInstructions?: string;
+  /** For example `en_US`. */
+  language?: string;
+  /** Scorer API keys or aliases. Omit to score with `task_resolution` only. A name the CLI doesn't know is a custom scorer. */
+  scorers?: string[];
+  /** As in the spec: Core's name or its alias, in any case. */
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  /** Subagents (topics) to generate test cases for. */
+  subagents?: string[];
+  contextVariables?: NgtContextVar[];
+  simulation?: CltSimulation;
+  /** `false` saves the suite without starting a run. Omitted: Core starts the run. */
+  forceRun?: boolean;
+};
+
+// Request (API) types the CLT converters produce. Field names match the Connect API inputs.
+
+/** Agent identity sent to the conversation-test endpoints, after `subjectName` is resolved. */
+export type ConversationAgentTarget =
+  | { agentId: string; agentVersionId: string }
+  | { projectId: string; projectVersionId: string };
+
+export type ConversationTestScorerInput = {
+  name: string;
+  expectedValue?: string;
+  /** create-and-run only. `Custom` names a custom scorer by its API name; omitted means a built-in scorer. */
+  scorerType?: 'OOTB' | 'Custom';
+};
+
+export type ConversationTestCaseInput = {
+  number: number;
+  conversationGoal: string;
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  connections?: { surfaceConfig: { surfaceType: string } };
+  scorers?: ConversationTestScorerInput[];
+};
+
+export type ConversationPreviewConfig = {
+  excludedActionsFromSimulate: Array<{ subagent: string; actions: Array<{ name: string }> }>;
+};
+
+/** A test case in a create-and-run body. Unlike ephemeral-run, there's no `number`; results number cases in request order. */
+export type SavedConversationTestCaseInput = Omit<ConversationTestCaseInput, 'number'> & {
+  /** Core requires the same value on every test case. */
+  maxTurns?: number;
+};
+
+/** Body for `POST conversation-test-suites/create-and-run` (save a suite, then run it). */
+export type CreateAndRunConversationTestSuiteInput = ConversationAgentTarget & {
+  name: string;
+  description?: string;
+  testCases: SavedConversationTestCaseInput[];
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+  /** `false` saves the suite without starting a run. Defaults to true. */
+  forceRun?: boolean;
+};
+
+/** Body for `POST conversation-test-suites/generate-and-run` (generate test cases with AI, save, then run). */
+export type GenerateConversationTestSuiteInput = ConversationAgentTarget & {
+  name: string;
+  /** More than 0. The org's `MaxConversationTestCases` (default 250) caps it in Core. */
+  numberOfTestCases: number;
+  description?: string;
+  /** Guidance for the generator, for example "Focus on password reset requests." */
+  customInstructions?: string;
+  /** For example `en_US`. */
+  language?: string;
+  /** Scorer API keys. Core rejects `agent_handoff_match`, which needs an expected agent per test case. */
+  scorers?: string[];
+  persona?: ConversationPersona;
+  evaluationMode?: ConversationEvaluationMode;
+  /** Subagents (topics) to generate test cases for. */
+  subagents?: string[];
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+  /** `false` saves the suite without starting a run. Defaults to true. */
+  forceRun?: boolean;
+};
+
+/**
+ * Body for `POST test-suites/run` (run a saved suite). Without an agent, the suite's stored agent runs;
+ * `agentVersionId` alone runs another version of it.
+ */
+export type RunTestSuiteInput = {
+  testSuiteId: string;
+  agentId?: string;
+  agentVersionId?: string;
+  projectId?: string;
+  projectVersionId?: string;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+};
+
+/** Body for `POST conversation-tests/ephemeral-run` (run without saving). */
+export type EphemeralConversationTestInput = ConversationAgentTarget & {
+  testCases: ConversationTestCaseInput[];
+  persona?: ConversationPersona;
+  maxTurns?: number;
+  enableSimulationMode?: boolean;
+  previewConfig?: ConversationPreviewConfig;
+};
+
 // Metadata (XML) types for AiTestingDefinition.
 
 export type AiConversationTurnXml =
@@ -931,6 +1133,30 @@ export type PublishAgentJsonResponse = {
 
 export type PublishAgent = PublishAgentJsonResponse & { developerName: string };
 
+/**
+ * Set as `data.publishedAgent` on an error thrown after the publish POST already committed a new
+ * BotVersion (for example, a failed metadata retrieve or authoring bundle deploy). Its presence
+ * means the version exists in the org, so the caller must not publish again.
+ *
+ * The reverse doesn't hold: a missing `data.publishedAgent` doesn't prove that nothing was committed.
+ * If the publish POST itself times out or returns a gateway error, Core may still have created the
+ * BotVersion. Re-query the agent's latest BotVersion before retrying in that case.
+ */
+export type PublishedAgentInfo = {
+  developerName: string;
+  botId: string;
+  botVersionId: string;
+  /** Absent when the BotVersion lookup itself is the step that failed. */
+  versionNumber?: number;
+  /**
+   * The `<target>` value (`<agentDeveloperName>.<botVersionDeveloperName>`) the authoring bundle's
+   * bundle-meta.xml needs to be deployed against this version. Absent when the BotVersion lookup failed.
+   */
+  target?: string;
+  /** The post-commit step that threw. */
+  failedStep: 'botVersionLookup' | 'retrieve' | 'bundleDeploy';
+};
+
 export type PublishOptions = {
   /** Where the agent came from ("Bot" for a converted Einstein Bot). Sent on the first publish only. */
   sourceType?: 'Bot';
@@ -1040,4 +1266,197 @@ export type NamedUserJwtResponse = {
   token_type: 'Bearer';
   issued_at: number;
   api_instance_url: string;
+};
+
+// Response types for the conversation-test endpoints (`ConversationTester`).
+
+/** Body returned by `POST conversation-tests/ephemeral-run`. */
+export type ConversationTestResultsResponse = {
+  /** `Completed` or `Failed`. */
+  status: string;
+  errorRepresentation?: { errorCode?: string; errorMessage?: string; retryable?: boolean };
+  /** Omitted until the run is complete. */
+  summary?: {
+    totalNumberOfTestCases?: number;
+    taskResolutionPassPercent?: number;
+    acceptanceCriteriaPassPercent?: number;
+  } & Record<string, number | undefined>;
+  testCases: ConversationTestCaseResult[];
+};
+
+export type ConversationTestCaseResult = {
+  /** The 1-based `number` sent in the request. For a saved suite, the test case's position in the suite. */
+  testNumber: number;
+  /** Saved-suite runs only. The run's copy of the test case, not the suite's test case ID. */
+  testCaseId?: string;
+  /** Saved-suite runs with `includeTestDataSet`: the test case's inputs, for example `Scenario` and `Success Criteria`. */
+  testDataSet?: Array<{ name: string; value?: string }>;
+  /** JSON string: the simulated conversation (turns, topics, actions, completion reason). */
+  subjectResponse?: string;
+  testScorerResults?: Array<{ scorerName: string; scorerResponse?: string }>;
+};
+
+/** A scorer's result, read from its JSON-string `scorerResponse` by `parseConversationScorerResponse`. */
+export type ConversationScorerOutcome = {
+  /** For example `PASS`, `FAIL` or `ERROR`. */
+  status?: string;
+  score?: number | string;
+  reasoning?: string;
+};
+
+// Response types for the saved-suite run endpoints (`ConversationTester`).
+
+/** Status of a saved-suite run. `CREATED` and `IN_PROGRESS` aren't final. */
+export type ConversationRunStatus = 'CREATED' | 'IN_PROGRESS' | 'SUCCESS' | 'FAILED' | 'TERMINATED';
+
+/**
+ * Body returned by create-and-run, generate-and-run and test-suites/run. `runId` is null or missing when the
+ * run wasn't started: `forceRun: false`, or generate-and-run saved the suite but couldn't start the run
+ * (`statusMessage` says why).
+ */
+export type ConversationSuiteRunResponse = {
+  status: string;
+  statusMessage?: string;
+  /** Omitted by test-suites/run. */
+  testSuiteId?: string;
+  runId?: string | null;
+  /** generate-and-run only. */
+  generatedTestCaseCount?: number;
+};
+
+/** Body returned by `GET runs/{runId}`. */
+export type ConversationRunStatusResponse = {
+  status: ConversationRunStatus;
+  startTime?: string;
+  endTime?: string;
+  /** Only on a FAILED run with a message. */
+  errorRepresentation?: { errorCode?: string; errorMessage?: string; retryable?: boolean };
+};
+
+// Response and request types for the saved-suite lifecycle endpoints (`ConversationTester`).
+
+/** Test scope of a saved suite. */
+export type AiTestScope = 'TURN_LEVEL' | 'CONVERSATION_LEVEL';
+
+/** A saved suite, as listed by `GET agents/{agentId}/test-suites`. */
+export type AiTestSuiteSummary = {
+  testSuiteId: string;
+  worksheetId: string;
+  name: string;
+  /** ISO-8601. */
+  createdDate: string;
+  testType: AiTestScope;
+};
+
+/** Body returned by `GET agents/{agentId}/test-suites`. */
+export type AiTestSuiteListResponse = {
+  testSuites: AiTestSuiteSummary[];
+};
+
+/** A saved conversation-level test case. Expected-value fields are 264+ and omitted when the suite has no column for them. */
+export type SavedConversationTestCase = {
+  testCaseId: string;
+  conversationGoal: string;
+  successCriteria?: string;
+  /** In the scorer `expectedValue` format, for example `["Order_Management"]`. */
+  expectedSubagents?: string;
+  /** In the scorer `expectedValue` format, for example `["Cancel_Order"]`. */
+  expectedActions?: string;
+  expectedResponseFormat?: string;
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  /** The Connect API uses `surfaceConfig` in both directions; `surface_config` is only how Core stores it. */
+  connections?: { surfaceConfig?: { surfaceType?: string } };
+};
+
+/** A scorer configured on a saved conversation-level suite. */
+export type SavedConversationTestSuiteScorer = {
+  /** The OOTB scorer key, or the custom scorer's API name. */
+  name: string;
+  scorerType: 'OOTB' | 'Custom';
+  /** Custom scorers only. */
+  status?: 'Draft' | 'Published';
+};
+
+/** Body returned by `GET conversation-test-suites/{testSuiteId}/test-cases`. */
+export type ConversationTestCasesResponse = {
+  testSuiteId: string;
+  testCases: SavedConversationTestCase[];
+  /** 264+. In suite column order. */
+  scorers?: SavedConversationTestSuiteScorer[];
+};
+
+/** Fields accepted by ADD and UPDATE. UPDATE writes only the fields you set. */
+export type ConversationTestCaseChangeFields = {
+  conversationGoal?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  successCriteria?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  expectedSubagents?: string;
+  /** Not accepted by Core before the 264.17 patch. */
+  expectedActions?: string;
+  expectedResponseFormat?: string;
+  contextVariables?: Array<{ variableName: string; variableValue: string }>;
+  /** The Connect API uses `surfaceConfig` in both directions; `surface_config` is only how Core stores it. */
+  connections?: { surfaceConfig: { surfaceType: string } };
+};
+
+/** One change in a `PATCH conversation-test-suites/{testSuiteId}/test-cases` request. */
+export type ConversationTestCaseChange =
+  | { changeType: 'ADD'; testCase: ConversationTestCaseChangeFields & { conversationGoal: string } }
+  | { changeType: 'UPDATE'; testCaseId: string; testCase: ConversationTestCaseChangeFields }
+  | { changeType: 'DELETE'; testCaseId: string };
+
+export type ConversationTestCaseChangeResult = {
+  changeType: 'ADD' | 'UPDATE' | 'DELETE';
+  /** For ADD, the new test case's ID. */
+  testCaseId?: string;
+  status: 'SUCCESS' | 'FAILED';
+  message?: string;
+};
+
+/**
+ * Body returned by the PATCH. Validation errors reject the whole request (HTTP 400); after that, changes are
+ * applied in order and a failed change is reported here while the rest still run.
+ */
+export type PatchConversationTestCasesResponse = {
+  results: ConversationTestCaseChangeResult[];
+};
+
+/** Body returned by `DELETE test-suites/{testSuiteId}`. */
+export type DeleteTestSuiteResponse = {
+  status: string;
+  statusMessage?: string;
+};
+
+export type RunHistoryQuery = {
+  agentId: string;
+  agentVersionId?: string;
+  testSuiteId?: string;
+  /** 1 to 20. The server clamps higher values to 20 and defaults to 20. */
+  limit?: number;
+};
+
+export type RunHistoryItem = {
+  runId: string;
+  testSuiteId?: string;
+  agentVersionId?: string;
+  versionNumber?: number;
+  worksheetId?: string;
+  testType?: AiTestScope;
+  startTime?: string;
+  endTime?: string;
+  createdByName?: string;
+  status: 'CREATED' | 'IN_PROGRESS' | 'SUCCESS' | 'FAILED' | 'TERMINATED';
+  statusMessage?: string;
+  /** Successful runs only. Also has one `<scorer>PassPercent` key per scorer, for example `acceptanceCriteriaPassPercent`. */
+  summary?: {
+    totalNumberOfTestCases?: number;
+    taskResolutionPassPercent?: number;
+    overallPassPercent?: number;
+  } & Record<string, number | undefined>;
+};
+
+/** Body returned by `GET run-history`. Newest first. */
+export type RunHistoryResponse = {
+  runs: RunHistoryItem[];
 };

@@ -19,15 +19,17 @@ import { type Stats, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { Connection, SfError } from '@salesforce/core';
 import { env } from '@salesforce/kit';
-// Type-only import: erased at compile time. Only used for the `nock.Body`
-// constraint on the generic type parameter.
-import type nock from 'nock';
 import { requestWithEndpointFallback } from './utils';
 import { CtxLogger } from './ctxLogger';
 
 type HttpHeaders = {
   [name: string]: string;
 };
+
+// Response body shape for mocked/real requests (same as nock's `Body` type).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Body = string | Record<string, any>;
+
 /**
  * If the `SF_MOCK_DIR` environment variable is set, resolve to an absolute path
  * and ensure the directory exits, then return the path.
@@ -66,7 +68,7 @@ const getMockDir = (): string | undefined => {
   }
 };
 
-async function readJson<T extends nock.Body>(path: string): Promise<T | undefined> {
+async function readJson<T extends Body>(path: string): Promise<T | undefined> {
   return JSON.parse(await readFile(path, 'utf-8')) as T;
 }
 
@@ -74,7 +76,7 @@ async function readPlainText(path: string): Promise<string | undefined> {
   return readFile(path, 'utf-8');
 }
 
-async function readDirectory<T extends nock.Body>(path: string): Promise<T[] | undefined> {
+async function readDirectory<T extends Body>(path: string): Promise<T[] | undefined> {
   const files = await readdir(path);
   const promises = files.map((file) => {
     if (file.endsWith('.json')) {
@@ -86,7 +88,7 @@ async function readDirectory<T extends nock.Body>(path: string): Promise<T[] | u
   return (await Promise.all(promises)).filter((r): r is T => !!r);
 }
 
-async function readResponses<T extends nock.Body>(mockDir: string, url: string, logger: CtxLogger): Promise<T[]> {
+async function readResponses<T extends Body>(mockDir: string, url: string, logger: CtxLogger): Promise<T[]> {
   const mockResponseName = url.replace(/\//g, '_').replace(/:/g, '_').replace(/^_/, '').split('?')[0];
   const mockResponsePath = join(mockDir, mockResponseName);
 
@@ -147,13 +149,13 @@ export class MaybeMock {
    * Will either use mocked responses, or the real server response, as the library/APIs become more feature complete,
    * there will be fewer mocks and more real responses
    *
-   * @param {"GET" | "POST" | "DELETE"} method
+   * @param {"GET" | "POST" | "PATCH" | "DELETE"} method
    * @param {string} url
    * @param {unknown} body
    * @returns {Promise<T>}
    */
-  public async request<T extends nock.Body>(
-    method: 'GET' | 'POST' | 'DELETE',
+  public async request<T extends Body>(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     body: unknown = {},
     headers: HttpHeaders = {}
@@ -177,19 +179,24 @@ export class MaybeMock {
 
     switch (method) {
       case 'GET':
+        // .requestGet() drops headers, so use .request() when there are any
+        if (Object.keys(headers).length > 0) {
+          return this.connection.request<T>({ method: 'GET', url, headers }, { retry: { maxRetries: 3 } });
+        }
         return this.connection.requestGet<T>(url, { retry: { maxRetries: 3 } });
       case 'POST':
+      case 'PATCH':
         if (!body) {
           throw SfError.create({
             name: 'InvalidBody',
-            message: 'POST requests must include a body',
+            message: `${method} requests must include a body`,
           });
         }
         if (isApiSalesforceUrl) {
           return requestWithEndpointFallback<T>(
             this.connection,
             {
-              method: 'POST',
+              method,
               url,
               headers,
               body: JSON.stringify(body),
@@ -199,7 +206,7 @@ export class MaybeMock {
         }
         return this.connection.request<T>(
           {
-            method: 'POST',
+            method,
             url,
             headers,
             body: JSON.stringify(body),

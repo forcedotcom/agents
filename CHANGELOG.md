@@ -1,3 +1,120 @@
+# [2.10.0](https://github.com/forcedotcom/agents/compare/2.9.1...2.10.0) (2026-12-22)
+
+
+### Features
+
+* CLT saved-suite create, generate and run in the library @W-24861400@ ([#425](https://github.com/forcedotcom/agents/issues/425)) ([5ad92b3](https://github.com/forcedotcom/agents/commit/5ad92b346eed0d2073cf268677afbb0aa6f18d8f)), closes [plugin-agent#537](https://github.com/plugin-agent/issues/537)
+
+
+
+## [2.9.1](https://github.com/forcedotcom/agents/compare/2.9.0...2.9.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump @salesforce/source-deploy-retrieve from 13.16.3 to 13.17.0 ([#427](https://github.com/forcedotcom/agents/issues/427)) ([fcaf992](https://github.com/forcedotcom/agents/commit/fcaf992514346eab0e7c04ede569c3774f2a34a6)), closes [#1893](https://github.com/forcedotcom/agents/issues/1893) [#1893](https://github.com/forcedotcom/agents/issues/1893)
+
+
+
+# [2.9.0](https://github.com/forcedotcom/agents/compare/2.8.0...2.9.0) (2026-12-18)
+
+
+### Features
+
+* CLT suite lifecycle - list, get/patch test cases, delete, run history @W-24861402@ ([#424](https://github.com/forcedotcom/agents/issues/424)) ([a004f47](https://github.com/forcedotcom/agents/commit/a004f470fb1b29275239fbf1f942970113195339))
+
+
+
+# [2.8.0](https://github.com/forcedotcom/agents/compare/2.7.3...2.8.0) (2026-12-16)
+
+
+### Features
+
+* added partial support for DPoP (W-24703115) ([#419](https://github.com/forcedotcom/agents/issues/419)) ([98ef4f2](https://github.com/forcedotcom/agents/commit/98ef4f2df0a98b4a6d2f2a06acba8f7a2668a96f)), closes [forcedotcom/sfdx-core#1359](https://github.com/forcedotcom/sfdx-core/issues/1359) [sfdx-core#1359](https://github.com/sfdx-core/issues/1359) [forcedotcom/sfdx-core#1359](https://github.com/forcedotcom/sfdx-core/issues/1359)
+
+
+
+## [2.7.3](https://github.com/forcedotcom/agents/compare/2.7.2...2.7.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* try perf.api.salesforce.com for internal orgs @W-25248785@ ([#422](https://github.com/forcedotcom/agents/issues/422)) ([8a6a74b](https://github.com/forcedotcom/agents/commit/8a6a74bb5de9a3ed1c381ba9e18b1906f2c99cb8))
+
+
+
+## [2.7.2](https://github.com/forcedotcom/agents/compare/2.7.1...2.7.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* warn on publish when the agent script has no model_config @W-24139781@ ([#417](https://github.com/forcedotcom/agents/issues/417)) ([53f3c88](https://github.com/forcedotcom/agents/commit/53f3c88f9ae52925a4db7d79de647d2b19374672))
+
+
+
+## [2.7.1](https://github.com/forcedotcom/agents/compare/2.7.0...2.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* bump dependencies to latest and remove unused deps @W-25186085@ ([#418](https://github.com/forcedotcom/agents/issues/418)) ([81c9b95](https://github.com/forcedotcom/agents/commit/81c9b954aeb4eafbcdad08e2413c5fa2051f8b25)), closes [#347](https://github.com/forcedotcom/agents/issues/347) [#414](https://github.com/forcedotcom/agents/issues/414) [#349](https://github.com/forcedotcom/agents/issues/349) [#348](https://github.com/forcedotcom/agents/issues/348) [#416](https://github.com/forcedotcom/agents/issues/416) [#411](https://github.com/forcedotcom/agents/issues/411) [#410](https://github.com/forcedotcom/agents/issues/410) [#409](https://github.com/forcedotcom/agents/issues/409) [#386](https://github.com/forcedotcom/agents/issues/386) [#385](https://github.com/forcedotcom/agents/issues/385) [#379](https://github.com/forcedotcom/agents/issues/379) [#375](https://github.com/forcedotcom/agents/issues/375) [#374](https://github.com/forcedotcom/agents/issues/374) [#330](https://github.com/forcedotcom/agents/issues/330) [#330](https://github.com/forcedotcom/agents/issues/330) [#347](https://github.com/forcedotcom/agents/issues/347) [#348](https://github.com/forcedotcom/agents/issues/348) [#349](https://github.com/forcedotcom/agents/issues/349) [#374](https://github.com/forcedotcom/agents/issues/374) [#375](https://github.com/forcedotcom/agents/issues/375) [#379](https://github.com/forcedotcom/agents/issues/379) [#385](https://github.com/forcedotcom/agents/issues/385) [#386](https://github.com/forcedotcom/agents/issues/386) [#409](https://github.com/forcedotcom/agents/issues/409) [#410](https://github.com/forcedotcom/agents/issues/410) [#411](https://github.com/forcedotcom/agents/issues/411) [#414](https://github.com/forcedotcom/agents/issues/414) [#416](https://github.com/forcedotcom/agents/issues/416)
+
+
+
+# [2.7.0](https://github.com/forcedotcom/agents/compare/2.6.0...2.7.0) (2026-12-04)
+
+
+### Features
+
+* use Testing Center persona names in CLT specs @W-24861403@ ([#413](https://github.com/forcedotcom/agents/issues/413)) ([1074f4e](https://github.com/forcedotcom/agents/commit/1074f4e15d6c01b75830730a70617981e6db9d01)), closes [#520](https://github.com/forcedotcom/agents/issues/520) [#520](https://github.com/forcedotcom/agents/issues/520)
+
+
+
+# [2.6.0](https://github.com/forcedotcom/agents/compare/2.5.4...2.6.0) (2026-11-25)
+
+
+### Features
+
+* add conversation-level test spec model and validation @W-24861403@ ([#401](https://github.com/forcedotcom/agents/issues/401)) ([e03563c](https://github.com/forcedotcom/agents/commit/e03563cb85fd6bfa04ff4b2a206aba7b5e7543cb)), closes [plugin-agent#520](https://github.com/plugin-agent/issues/520) [#406](https://github.com/forcedotcom/agents/issues/406) [plugin-agent#520](https://github.com/plugin-agent/issues/520) [#520](https://github.com/forcedotcom/agents/issues/520)
+
+
+
+## [2.5.4](https://github.com/forcedotcom/agents/compare/2.5.3...2.5.4) (2026-11-25)
+
+
+### Bug Fixes
+
+* route Agent API requests to GovCloud SFAP hosts @W-25013945@ ([#407](https://github.com/forcedotcom/agents/issues/407)) ([cc2afa3](https://github.com/forcedotcom/agents/commit/cc2afa32781c9b6eae6029d138c01391e9568725))
+
+
+
+## [2.5.3](https://github.com/forcedotcom/agents/compare/2.5.2...2.5.3) (2026-11-24)
+
+
+### Bug Fixes
+
+* explain why the nameduser token call failed (W-22799717) ([#402](https://github.com/forcedotcom/agents/issues/402)) ([c3593cb](https://github.com/forcedotcom/agents/commit/c3593cb5c75200f50e951d00cccaf6fa0c6a2253))
+
+
+
+## [2.5.2](https://github.com/forcedotcom/agents/compare/2.5.1...2.5.2) (2026-11-24)
+
+
+### Bug Fixes
+
+* W-24023175 don't fall back to internal Agent API hosts for customer orgs ([#404](https://github.com/forcedotcom/agents/issues/404)) ([1960efb](https://github.com/forcedotcom/agents/commit/1960efb09787c52729364812d6c14a7dbe4b24b6))
+
+
+
+## [2.5.1](https://github.com/forcedotcom/agents/compare/2.5.0...2.5.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* return botVersionId when publish fails after the BotVersion commit @W-24949433@ ([#403](https://github.com/forcedotcom/agents/issues/403)) ([a2be9d9](https://github.com/forcedotcom/agents/commit/a2be9d9865d34f2be719cf1eb27c9234feebfd88))
+
+
+
 # [2.5.0](https://github.com/forcedotcom/agents/compare/2.4.1...2.5.0) (2026-11-13)
 
 

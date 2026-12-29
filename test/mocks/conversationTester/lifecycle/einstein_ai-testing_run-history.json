@@ -1,0 +1,28 @@
+{
+  "runs": [
+    {
+      "runId": "3A2RZ0000000002",
+      "testSuiteId": "1wbRZ0000000001",
+      "agentVersionId": "0X9RZ0000000001",
+      "versionNumber": 2,
+      "worksheetId": "1wsRZ0000000001",
+      "testType": "CONVERSATION_LEVEL",
+      "startTime": "2026-12-02T10:00:00.000Z",
+      "endTime": "2026-12-02T10:05:00.000Z",
+      "createdByName": "O'Brien",
+      "status": "SUCCESS",
+      "summary": {
+        "totalNumberOfTestCases": 1,
+        "taskResolutionPassPercent": 100,
+        "overallPassPercent": 100,
+        "acceptanceCriteriaPassPercent": 100
+      }
+    },
+    {
+      "runId": "3A2RZ0000000001",
+      "testSuiteId": "1wbRZ0000000001",
+      "status": "FAILED",
+      "statusMessage": "Agent \"v1\" isn't active"
+    }
+  ]
+}

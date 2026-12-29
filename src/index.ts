@@ -24,6 +24,7 @@ export {
   type ApiStatus,
   type AgentJson,
   type AgentCompilationSuccess,
+  type PublishedAgentInfo,
 
   // Agent Creation Types
   type AgentScriptContent,
@@ -86,6 +87,46 @@ export {
   type AiPromptTestCase,
   type AiTestCasePromptInputXml,
 
+  // Conversation-level test (CLT) authoring + API input types
+  type ConversationPersona,
+  type ConversationEvaluationMode,
+  type CltTestSpec,
+  type CltGenerateOptions,
+  type CltTestCase,
+  type CltTestCaseScorer,
+  type CltProject,
+  type CltConnections,
+  type CltSimulation,
+  type ConversationAgentTarget,
+  type ConversationTestScorerInput,
+  type ConversationTestCaseInput,
+  type ConversationPreviewConfig,
+  type EphemeralConversationTestInput,
+  type SavedConversationTestCaseInput,
+  type CreateAndRunConversationTestSuiteInput,
+  type GenerateConversationTestSuiteInput,
+  type RunTestSuiteInput,
+  type ConversationRunStatus,
+  type ConversationSuiteRunResponse,
+  type ConversationRunStatusResponse,
+  type ConversationTestResultsResponse,
+  type ConversationTestCaseResult,
+  type ConversationScorerOutcome,
+  type AiTestScope,
+  type AiTestSuiteSummary,
+  type AiTestSuiteListResponse,
+  type SavedConversationTestCase,
+  type SavedConversationTestSuiteScorer,
+  type ConversationTestCasesResponse,
+  type ConversationTestCaseChangeFields,
+  type ConversationTestCaseChange,
+  type ConversationTestCaseChangeResult,
+  type PatchConversationTestCasesResponse,
+  type DeleteTestSuiteResponse,
+  type RunHistoryQuery,
+  type RunHistoryItem,
+  type RunHistoryResponse,
+
   // Agentforce Studio Testing Types
   type AgentforceStudioTestStartResponse,
   type AgentforceStudioTestStatusResponse,
@@ -137,6 +178,12 @@ export {
 export { Agent, AgentCreateLifecycleStages, type AgentInstance } from './agent';
 export { AgentTester } from './agentTester';
 export { AgentforceStudioTester, normalizeAgentforceStudioResults } from './agentforceStudioTester';
+export {
+  ConversationTester,
+  CONVERSATION_RUN_POLLING_EVENT,
+  normalizeConversationTestResults,
+  parseConversationScorerResponse,
+} from './conversationTester';
 export { createAgentTester, type CreateAgentTesterOptions, type CreateAgentTesterResult } from './agentTesterFactory';
 export {
   type NgtScorerName,
@@ -146,6 +193,38 @@ export {
   NgtScorerCatalog,
   isNgtScorerName,
 } from './ngtScorerCatalog';
+export {
+  type CltScorerName,
+  type KnownCltScorerName,
+  type CltScorerEntry,
+  CltScorerCatalog,
+  cltScorersFor,
+  isCltScorerName,
+  cltScorerApiName,
+  cltScorerForResultLabel,
+  EXPECTED_VALUE_FIELDS,
+  type CltRunTarget,
+  type CltSuiteOperation,
+} from './cltScorerCatalog';
+export { type KnownCltPersona, type CltPersonaEntry, CltPersonaCatalog, cltPersonaApiName } from './cltPersonaCatalog';
+export {
+  CLT_PERSONAS,
+  CLT_MAX_TURNS,
+  CLT_MAX_TEST_CASES,
+  CLT_MAX_SAVED_TEST_CASES,
+  isCltSpec,
+  validateCltSpec,
+  cltSpecToEphemeralInput,
+  cltSpecToCreateAndRunInput,
+  cltGenerateInput,
+} from './cltSpec';
+export {
+  type CltIgnoredScorer,
+  type CltSuiteChange,
+  type CltSuiteDiff,
+  savedSuiteToCltSpec,
+  diffCltSpecWithSavedSuite,
+} from './cltSuite';
 export {
   AgentTest,
   AgentTestCreateLifecycleStages,
@@ -209,12 +288,18 @@ export {
   type StageArtifact,
   type FileListResponse,
 } from './dataLibraryTypes';
-export { ApiCatalog } from './apiCatalog';
+export { AgentExpressContext } from './agentExpressContext';
 export {
-  McpAgentScript,
-  type McpAgentScriptActionOutput,
-  type McpAgentScriptActionsOutput,
-} from './mcpAgentScript';
+  type ExpressContextLibrarySummary,
+  type ExpressContextFileRef,
+  type ExpressContextFileListResponse,
+  type ExpressContextStatusResponse,
+  type CreateExpressContextInput,
+  type ExpressContextUploadResult,
+  type ExpressContextRetrieverDetail,
+} from './expressContextTypes';
+export { ApiCatalog } from './apiCatalog';
+export { McpAgentScript, type McpAgentScriptActionOutput, type McpAgentScriptActionsOutput } from './mcpAgentScript';
 export {
   type McpServerType,
   type McpAuthType,
