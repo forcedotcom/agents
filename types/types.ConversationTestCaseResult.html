@@ -13,7 +13,7 @@
 <h1>Type Alias ConversationTestCaseResult</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">type</span> <span class="tsd-kind-type-alias">ConversationTestCaseResult</span> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#subjectresponse">subjectResponse</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#testcaseid">testCaseId</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#testdataset">testDataSet</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">value</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#testnumber">testNumber</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#testscorerresults">testScorerResults</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">scorerName</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">scorerResponse</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1287">types.ts:1287</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1287">types.ts:1287</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -36,33 +36,33 @@
 <div class="tsd-comment tsd-typography"><p>JSON string: the simulated conversation (turns, topics, actions, completion reason).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1295">types.ts:1295</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1295">types.ts:1295</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="testcaseid"><code class="tsd-tag">Optional</code><span>test<wbr/>Case<wbr/>Id</span><a href="#testcaseid" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">testCaseId</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Saved-suite runs only. The run's copy of the test case, not the suite's test case ID.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1291">types.ts:1291</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1291">types.ts:1291</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="testdataset"><code class="tsd-tag">Optional</code><span>test<wbr/>Data<wbr/>Set</span><a href="#testdataset" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">testDataSet</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">value</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span></div>
 <div class="tsd-comment tsd-typography"><p>Saved-suite runs with <code>includeTestDataSet</code>: the test case's inputs, for example <code>Scenario</code> and <code>Success Criteria</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1293">types.ts:1293</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1293">types.ts:1293</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="testnumber"><span>test<wbr/>Number</span><a href="#testnumber" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">testNumber</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>The 1-based <code>number</code> sent in the request. For a saved suite, the test case's position in the suite.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1289">types.ts:1289</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1289">types.ts:1289</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="testscorerresults"><code class="tsd-tag">Optional</code><span>test<wbr/>Scorer<wbr/>Results</span><a href="#testscorerresults" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">testScorerResults</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">scorerName</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">scorerResponse</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/5ad92b346eed0d2073cf268677afbb0aa6f18d8f/src/types.ts#L1296">types.ts:1296</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/forcedotcom/agents/blob/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f/src/types.ts#L1296">types.ts:1296</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
