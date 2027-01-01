@@ -275,7 +275,30 @@ export class ScriptAgent extends AgentBase {
         });
       }
 
-      await this.compile();
+      const compileResult = await this.compile();
+
+      if (compileResult.status === 'failure') {
+        this.agentJson = undefined;
+
+        const { errors } = compileResult;
+
+        const message =
+          errors
+            .map(
+              (error) =>
+                `${error.errorType}: ${error.description} [Ln ${error.lineStart}, Col ${error.colStart}]`
+            )
+            .join('\n') || 'Agent compilation failed.';
+
+        const error = SfError.create({
+          name: 'CompileAgentScriptError',
+          message,
+          data: { errors },
+        });
+
+        error.exitCode = 1;
+        throw error;
+      }
     } finally {
       // Always restore original content after compilation
       this.agentScriptContent = originalContent;
