@@ -1,3 +1,13 @@
+## [2.10.1](https://github.com/forcedotcom/agents/compare/2.10.0...2.10.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** bump @isaacs/nonrecursive-glob-match from 1.1.0 to 1.1.15 ([#431](https://github.com/forcedotcom/agents/issues/431)) ([f5243d5](https://github.com/forcedotcom/agents/commit/f5243d5bf63dfb1e38f2f4a9912604b4f99c205f))
+* **deps:** bump @salesforce/source-deploy-retrieve from 13.17.0 to 13.19.0 ([#429](https://github.com/forcedotcom/agents/issues/429)) ([2b8fa92](https://github.com/forcedotcom/agents/commit/2b8fa925d00d6ab04beb19adb73d5bddeaa9c5dc)), closes [#1898](https://github.com/forcedotcom/agents/issues/1898) [#1895](https://github.com/forcedotcom/agents/issues/1895) [#1898](https://github.com/forcedotcom/agents/issues/1898) [#1895](https://github.com/forcedotcom/agents/issues/1895) [#1898](https://github.com/forcedotcom/agents/issues/1898)
+
+
+
 # [2.10.0](https://github.com/forcedotcom/agents/compare/2.9.1...2.10.0) (2026-12-22)
 
 
